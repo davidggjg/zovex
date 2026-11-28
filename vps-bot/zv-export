@@ -25,10 +25,15 @@ env-keys-only.txt — שמות ההגדרות בלבד. הערכים (סיסמא
 R
 # ── סריקת סודות אחרונה: אם נמצא משהו — עוצרים ולא יוצרים קובץ ──────────────
 HITS=$(grep -rnIE "[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9]{20,}" "$W/zovex" | cut -c1-120)
-for v in $(grep -E "^(PANEL_PASSWORD|EDITOR_PASSWORD|API_HASH|HF_TOKEN|UPLOAD_BOT_TOKEN|BOT_TOKEN|TURNSTILE_SECRET)=" /opt/zovex-bot/.env 2>/dev/null | cut -d= -f2- | tr -d "\"'\r"); do
-  [ ${#v} -ge 6 ] && grep -rqIF -- "$v" "$W/zovex" && HITS="$HITS
-ערך סודי מ-.env נמצא בתוך הקוד"
-done
+# סודות אמיתיים בלבד (API_ID הוא מספר מזהה ציבורי, לא סוד); ערך מספרי טהור מדולג — התאמות מקריות
+while IFS="=" read -r k v; do
+  v=$(printf "%s" "$v" | tr -d "\"'\r")
+  [ ${#v} -ge 8 ] || continue
+  printf "%s" "$v" | grep -qE "^[0-9]+$" && continue
+  F=$(grep -rlIF -- "$v" "$W/zovex" | sed "s#$W/##" | head -3 | tr "\n" " ")
+  [ -n "$F" ] && HITS="$HITS
+$k נמצא ב: $F"
+done < <(grep -E "^(PANEL_PASSWORD|EDITOR_PASSWORD|API_HASH|HF_TOKEN|UPLOAD_BOT_TOKEN|BOT_TOKEN|TURNSTILE_SECRET|[A-Z_]*TOKEN[A-Z_]*|[A-Z_]*SECRET[A-Z_]*|[A-Z_]*PASS[A-Z_]*)=" /opt/zovex-bot/.env 2>/dev/null)
 if [ -n "$HITS" ]; then echo "🛑 נמצאו סודות — לא נוצר קובץ. שלח לי את זה (בלי לשתף את הקוד):"; echo "$HITS" | sed -E 's/(:AA[A-Za-z0-9_-]{4})[A-Za-z0-9_-]+/\1…/g'; exit 1; fi
 tar czf "$OUT" -C "$W" zovex && chmod 600 "$OUT"
 echo "✅ נוצר: $OUT ($(du -h "$OUT" | cut -f1)) · $(find "$W/zovex" -type f | wc -l) קבצים · סריקת סודות: נקי"
