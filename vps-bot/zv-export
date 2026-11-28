@@ -13,7 +13,8 @@ sed -E 's/=.*/=<hidden>/' /opt/zovex-bot/.env 2>/dev/null | grep -v '^\s*#' > "$
 # ── האתר הבנוי (מה שהגולשים מקבלים) — בלי דפי ה-SEO הרבים ─────────────────
 cp -a /opt/zovex-site/index.html /opt/zovex-site/assets /opt/zovex-site/*.js /opt/zovex-site/vendor "$W/zovex/site-build/" 2>/dev/null
 # ── הגדרות השירות (systemd) + nginx, בלי סודות ───────────────────────────
-systemctl cat zovex-bot 2>/dev/null | grep -viE "token|secret|password|pass=|key=" > "$W/zovex/systemd/zovex-bot.service.txt"
+# כל ערך של Environment= מוסתר — רק שמות (סיסמה יכולה לשבת תחת כל שם)
+systemctl cat zovex-bot 2>/dev/null | sed -E 's/^(Environment=\"?[A-Za-z_][A-Za-z0-9_]*)=.*/\1=<hidden>/' > "$W/zovex/systemd/zovex-bot.service.txt"
 for f in /etc/nginx/sites-enabled/*; do [ -f "$f" ] && grep -viE "auth_basic_user_file|password|secret" "$f" > "$W/zovex/systemd/nginx-$(basename $f).conf"; done
 cat > "$W/zovex/README.txt" <<'R'
 ZOVEX — עותק קוד לקריאה בלבד.
