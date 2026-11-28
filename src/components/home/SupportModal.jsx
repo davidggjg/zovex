@@ -92,30 +92,51 @@ export default function SupportModal({ open, onClose, user, loginWithGoogle }) {
     }
   };
 
+  // Escape סוגר, והגלילה של הדף שמאחור ננעלת בזמן שהחלון פתוח
+  useEffect(() => {
+    if (!open) return;
+    const onKey = e => { if (e.key === "Escape") onClose(); };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
       onClick={onClose}
+      role="dialog" aria-modal="true" aria-label="תמיכה"
       style={{
-        position: "fixed", inset: 0, zIndex: 400, direction: "rtl",
+        // חלון ממורכז ולא גיליון שעולה מלמטה: נראה מקצועי, ובטלפון
+        // משאיר שוליים כדי שיהיה ברור שזה חלון מעל האתר.
+        position: "fixed", inset: 0, zIndex: 1200, direction: "rtl",
         background: "rgba(0,0,0,0.72)", backdropFilter: "blur(6px)",
-        display: "flex", alignItems: "flex-end", justifyContent: "center",
+        WebkitBackdropFilter: "blur(6px)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
+        animation: "zvSupFade 180ms ease-out",
       }}
     >
+      <style>{`@keyframes zvSupFade{from{opacity:0}to{opacity:1}}
+        @keyframes zvSupPop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+        @media (prefers-reduced-motion: reduce){.zv-sup-card{animation:none!important}}`}</style>
       <div
+        className="zv-sup-card"
         onClick={e => e.stopPropagation()}
         style={{
-          width: "100%", maxWidth: 520, height: "min(86vh, 640px)",
+          width: "100%", maxWidth: 520, height: "min(78vh, 620px)",
+          animation: "zvSupPop 220ms cubic-bezier(.2,.8,.2,1)",
           // זכוכית שקופה למחצה: הזוהר של AmbientGlow שכבר יושב מאחורי כל
           // האתר נראה דרך הכרטיס במקום שכרטיס שטוח יסתיר אותו לגמרי — אותה
           // תחושת עומק שכבר יש בשאר האתר, מורחבת לכאן.
           background: "linear-gradient(180deg, rgba(24,24,32,0.66) 0%, rgba(13,13,19,0.82) 100%)",
           backdropFilter: "blur(22px) saturate(160%)",
           WebkitBackdropFilter: "blur(22px) saturate(160%)",
-          borderRadius: "20px 20px 0 0", border: "1px solid rgba(255,255,255,0.12)",
-          borderBottom: "none", display: "flex", flexDirection: "column", overflow: "hidden",
-          boxShadow: "0 -12px 48px rgba(0,0,0,0.55)",
+          borderRadius: 22, border: "1px solid rgba(255,255,255,0.12)",
+          display: "flex", flexDirection: "column", overflow: "hidden",
+          boxShadow: "0 24px 70px rgba(0,0,0,0.6)",
         }}
       >
         <div style={{

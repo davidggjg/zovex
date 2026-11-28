@@ -109,6 +109,8 @@ async function generateSitemap() {
 
   const urlMap = buildUrls(movies);
   const paths = Array.from(urlMap.keys());
+  // עמודים סטטיים: הורדת האפליקציה ומדיניות הפרטיות
+  for (const p of ["app", "privacy"]) if (!urlMap.has(p)) paths.push(p);
   const today = new Date().toISOString().split("T")[0];
 
   // ‎&‎ ו-‎<‎ בכתובת תמונה שוברים את ה-XML, והסייטמאפ כולו נפסל אז.

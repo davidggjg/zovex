@@ -67,7 +67,6 @@ export default function HomePage({
     } catch { /* לא נורא — הפס פשוט יופיע שוב */ }
   }, []);
   const [showCatModal, setShowCatModal] = useState(false);
-  const [showTelegramTip, setShowTelegramTip] = useState(() => !ls("zovex_hide_telegram_tip"));
   const [supportOpen, setSupportOpen] = useState(false);
   // הכותרת מתכווצת אחרי גלילה קטנה. 24px ולא 0 כדי שרעידה של פיקסל
   // אחד במגע לא תגרום להבהוב בין שני המצבים.
@@ -212,6 +211,16 @@ export default function HomePage({
                 borderRadius: 12, boxShadow: "0 6px 24px rgba(0,0,0,.5)",
                 border: "1px solid #333", minWidth: 170, overflow: "hidden", zIndex: 50
               }}>
+                {!user && (
+                  <div
+                    onClick={() => { setUserMenuOpen(false); loginWithGoogle(); }}
+                    style={{ ...menuItemStyle, fontWeight: 800 }}
+                    onMouseEnter={e => e.currentTarget.style.background = "#262626"}
+                    onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+                  >
+                    🔑 {getLanguage() === "he" ? "התחבר עם Google" : "Sign in with Google"}
+                  </div>
+                )}
                 {user && (
                   <>
                     <div style={{ padding: "10px 14px", borderBottom: "1px solid #2a2a2a" }}>
@@ -273,6 +282,14 @@ export default function HomePage({
                   )}
                 </div>
                 <a
+                  href={`${import.meta.env.BASE_URL}privacy/`}
+                  style={{ ...menuItemStyle, display: "block", textDecoration: "none", borderTop: "1px solid #2a2a2a" }}
+                  onMouseEnter={e => e.currentTarget.style.background = "#262626"}
+                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+                >
+                  🔒 {getLanguage() === "he" ? "מדיניות פרטיות" : "Privacy policy"}
+                </a>
+                <a
                   href={`${import.meta.env.BASE_URL}legal/`}
                   style={{ ...menuItemStyle, display: "block", textDecoration: "none" }}
                   onMouseEnter={e => e.currentTarget.style.background = "#262626"}
@@ -306,8 +323,7 @@ export default function HomePage({
             חוטף את הקישור. זה בדיוק מה שקרה בעבר: שחרור בדיקה בשם Tv הפך
             לחדש יותר וכפתור ההורדה החזיר 404. */}
         <a
-          href="https://github.com/davidggjg/zovex-android/releases/download/latest/zovex.apk"
-          download
+          href={`${import.meta.env.BASE_URL}app/`}
           style={{
             // היה כרטיס אדום גדול שתפס את כל האזור שמעל הקיפול, לפני
             // שהמשתמש ראה תוכן אחד. אותו מידע, שורה אחת, בזכוכית.
@@ -461,20 +477,8 @@ export default function HomePage({
         />
       </main>
       {/* Telegram bubble — bottom מוגבה כדי לא להיחסם ע"י באנר הפרסומת הקבוע בתחתית */}
+      {!supportOpen && (
       <div style={{ position: "fixed", bottom: 104, left: 14, zIndex: 1000, display: "flex", alignItems: "flex-end", gap: 8 }}>
-        {showTelegramTip && (
-          <div style={{ position: "relative", background: "rgba(26,26,26,0.92)", backdropFilter: "blur(6px)", borderRadius: "14px 14px 14px 4px", padding: "8px 24px 8px 10px", boxShadow: "0 2px 10px rgba(0,0,0,.3)", border: "1px solid #2a2a2a", maxWidth: 150, direction: "rtl" }}>
-            <button
-              onClick={() => { setShowTelegramTip(false); lsSet("zovex_hide_telegram_tip", "1"); }}
-              style={{ position: "absolute", top: 2, left: 2, background: "none", border: "none", color: "#777", cursor: "pointer", padding: 4, display: "flex" }}
-              aria-label="סגור"
-            >
-              <X size={12} />
-            </button>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#eee", marginBottom: 1 }}>לחצו כאן לתמיכה 💬</div>
-            <div style={{ fontSize: 10, color: "#888", lineHeight: 1.3 }}>או להוספת סרט חדש</div>
-          </div>
-        )}
         {/* פותח צ'אט באתר ולא את טלגרם. בטלגרם אין דרך לדעת מי כתב — אין
             אימייל ואין חשבון — ולכן אי אפשר לחסום מי שכותב דברים פוגעניים.
             בצ'אט כל הודעה נושאת את האימייל של השולח. */}
@@ -500,6 +504,7 @@ export default function HomePage({
           <span style={{ fontSize: 12.5, fontWeight: 700 }}>תמיכה</span>
         </button>
       </div>
+      )}
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} user={user} loginWithGoogle={loginWithGoogle} />
 
       {/* כותרת תחתונה. דפי המידע היו קיימים רק באפליקציה, ולאתר לא היה
@@ -515,7 +520,7 @@ export default function HomePage({
           ["terms", "תנאי שימוש", "Terms"],
           ["privacy", "פרטיות", "Privacy"],
           ["copyright", "זכויות יוצרים", "Copyright"]].map(([k, he, en]) => (
-          <a key={k} href={`${import.meta.env.BASE_URL}legal?doc=${k}`}
+          <a key={k} href={k === "privacy" ? `${import.meta.env.BASE_URL}privacy/` : `${import.meta.env.BASE_URL}legal?doc=${k}`}
             style={{ color: "#8a9096", fontSize: 13, textDecoration: "none" }}>
             {getLanguage() === "he" ? he : en}
           </a>
@@ -565,15 +570,15 @@ export default function HomePage({
       </footer>
 
       {/* סרגל הניווט התחתון, כמו באפליקציה. החיפוש חי כאן עכשיו. */}
-      <BottomNav
+      {!supportOpen && <BottomNav
         active={selectedCategory === "מועדפים" ? "fav" : "home"}
         user={user}
         onSearch={() => onOpenSearch()}
         onHome={() => { setSearchTerm(""); setSelectedCategory("הכל");
                         window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onFavorites={() => setSelectedCategory("מועדפים")}
-        onUser={() => (user ? setUserMenuOpen(v => !v) : loginWithGoogle())}
-      />
+        onUser={() => { setUserMenuOpen(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+      />}
       {/* מרווח שלא יסתיר את סוף התוכן מאחורי הסרגל הצף */}
       <div style={{ height: 92 }} />
     </div>

@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
 import Home from './pages/Home';
 import Legal from './pages/Legal';
+import StaticRedirect from './pages/StaticRedirect';
 import TvNavigation from './components/home/TvNavigation';
 
 export default function App() {
@@ -12,6 +13,9 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/legal" element={<Legal />} />
+        {/* עמודים סטטיים (עם תמונת שיתוף משלהם) — הפניה לכתובת הקנונית */}
+        <Route path="/privacy" element={<StaticRedirect to="/privacy/" doc />} />
+        <Route path="/app" element={<StaticRedirect to="/app/" />} />
         <Route path="/:slug" element={<Home />} />
         <Route path="/:slug/:episode" element={<Home />} />
       </Routes>

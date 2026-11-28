@@ -1,6 +1,7 @@
 /* ZOVEX · טאב "🛡 אבטחה": אימות אפליקציות (מצב, דרישות, סודות, סשנים פעילים, חסימה). */
 (function(){
   if (window.__zvTok) return; window.__zvTok = true;
+  const zvAsk = m => window.zvConfirm ? window.zvConfirm(m) : Promise.resolve(confirm(m));
   const tabs=document.querySelector(".tabs"); if(!tabs) return;
   const st=document.createElement("style"); st.textContent=`
   .zvt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
@@ -64,10 +65,10 @@
                    :`<button class="mini gray" data-blk="${esc(r.sid)}" style="margin-inline-start:auto">חסום</button>`}
         <div class="muted" style="flex-basis:100%;font-size:11px;overflow-wrap:anywhere">${esc(r.ua||"")}</div></div>`).join("")||'<div class="muted">אין</div>'}
     </div>`;
-    pane.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{ const m=b.dataset.mode;
-      if(m==="enforce"&&!confirm("להפעיל אכיפה? אפליקציות שעוד לא עודכנו יפסיקו לקבל תוכן.")) return; render({mode:m}); });
+    pane.querySelectorAll("[data-mode]").forEach(b=>b.onclick=async()=>{ const m=b.dataset.mode;
+      if(m==="enforce"&&!(await zvAsk("להפעיל אכיפה? אפליקציות שעוד לא עודכנו יפסיקו לקבל תוכן."))) return; render({mode:m}); });
     pane.querySelectorAll("[data-req]").forEach(x=>x.onchange=()=>render({require:{[x.dataset.req]:x.value}}));
-    pane.querySelectorAll("[data-rot]").forEach(b=>b.onclick=()=>{ if(confirm(`להחליף את הסוד של ${PL[b.dataset.rot]}? גרסאות עם הסוד הישן יאבדו גישה (במצב אכיפה).`)) render({rotate:b.dataset.rot}); });
+    pane.querySelectorAll("[data-rot]").forEach(b=>b.onclick=async()=>{ if(await zvAsk(`להחליף את הסוד של ${PL[b.dataset.rot]}? גרסאות עם הסוד הישן יאבדו גישה (במצב אכיפה).`)) render({rotate:b.dataset.rot}); });
     pane.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{ navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy); b.textContent="✓ הועתק"; });
     pane.querySelectorAll("[data-blk]").forEach(b=>b.onclick=()=>render({sid:b.dataset.blk}));
     pane.querySelectorAll("[data-unb]").forEach(b=>b.onclick=()=>render({sid:b.dataset.unb,unblock:true}));

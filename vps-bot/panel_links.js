@@ -2,6 +2,7 @@
    סדרה = שורה אחת, כתובת אחת לכל הפרקים. כלל: a-z, 0-9, מקף (Google: מקפים, לא קו תחתון). */
 (function(){
   if (window.__zvLinks) return; window.__zvLinks = true;
+  const zvAsk = m => window.zvConfirm ? window.zvConfirm(m) : Promise.resolve(confirm(m));
   // טעינת תוכן עמידה: 3 ניסיונות עם timeout; תשובה שגויה לא מוחקת את הרשימה הקיימת
   window.loadContent = async function(){
     let lastErr=null;
@@ -151,7 +152,7 @@
         const open=!row.classList.contains("open"); el.querySelectorAll(".zvl-row.open").forEach(r=>r.classList.remove("open"));
         if(open){ row.classList.add("open"); if(!checked){ checked=true; check(); } inp.focus(); inp.select(); } });
       const del=row.querySelector(".zvl-del");
-      if(del) del.onclick=async()=>{ if(!confirm(`למחוק את הכתובת /${e.slug} מ«${e.name}»${e.count?` (${e.count} פרקים)`:""}?`)) return;
+      if(del) del.onclick=async()=>{ if(!(await zvAsk(`למחוק את הכתובת /${e.slug} מ«${e.name}»${e.count?` (${e.count} פרקים)`:""}?`))) return;
         del.disabled=true; const ok=await mutate({upsert:e.ids.map(id=>({id, custom_slug:null}))}); if(ok) render(); else del.disabled=false; };
       btn.onclick=async()=>{ const v=check(); if(!v) return; btn.disabled=true; msg.className="zvl-msg"; msg.textContent="שומר…";
         const ok=await mutate({upsert:e.ids.map(id=>({id, custom_slug:v}))});

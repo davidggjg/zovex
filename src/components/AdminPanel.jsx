@@ -3,6 +3,8 @@ import { Search, Loader2, ChevronDown, ChevronUp, Upload } from "lucide-react";
 import { Movie } from "@/entities/Movie";
 import { ApiKey } from "@/entities/ApiKey";
 import { SPIN, ls, lsSet, extractVideoInfo } from "./home/helpers";
+import ZSelect, { opts } from "./ui/ZSelect";
+import { zConfirm } from "./ui/zConfirm";
 
 // ─── HLS player (iframe-based, works on all Android browsers) ─
 const HlsPlayer = ({ src }) => {
@@ -194,7 +196,7 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
       const found = dup || dupByUrl;
       if (found) {
         const label = found.series_name ? `${found.series_name} (עונה ${found.season_number || 1} פרק ${found.episode_number})` : found.title;
-        if (!window.confirm(`נראה שכבר קיים תוכן דומה: "${label}". לשמור בכל זאת?`)) return;
+        if (!await zConfirm(`נראה שכבר קיים תוכן דומה: "${label}". לשמור בכל זאת?`)) return;
       }
     }
     setSaving(true);
@@ -289,14 +291,14 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
   };
 
   const handleDelete = async (id, silent = false) => {
-    if (!silent && !window.confirm("למחוק?")) return;
+    if (!silent && !await zConfirm("למחוק?")) return;
     setDeleting(id);
     try { await Movie.delete(id); if (!silent) loadMovies(); } catch {}
     setDeleting(null);
   };
 
   const handleDeleteSeries = async (serName, episodes) => {
-    if (!window.confirm(`למחוק את כל הסדרה "${serName}"? (${episodes.length} פרקים)`)) return;
+    if (!await zConfirm(`למחוק את כל הסדרה "${serName}"? (${episodes.length} פרקים)`)) return;
     try {
       const all = await Movie.list("-created_date", 100000);
       await Movie.saveAll(all.filter(m => m.series_name !== serName));
@@ -478,11 +480,11 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                     <div>
                       <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>מספר עונה</label>
-                      <input type="number" min="1" value={form.season_number} onChange={e => setForm(p => ({ ...p, season_number: e.target.value }))} placeholder="1" style={inp} />
+                      <input type="text" inputMode="numeric" pattern="[0-9]*" value={form.season_number} onChange={e => setForm(p => ({ ...p, season_number: e.target.value }))} placeholder="1" style={inp} />
                     </div>
                     <div>
                       <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>מספר פרק</label>
-                      <input type="number" min="1" value={form.episode_number} onChange={e => setForm(p => ({ ...p, episode_number: e.target.value }))} placeholder={String(nextEpNum)} style={inp} />
+                      <input type="text" inputMode="numeric" pattern="[0-9]*" value={form.episode_number} onChange={e => setForm(p => ({ ...p, episode_number: e.target.value }))} placeholder={String(nextEpNum)} style={inp} />
                       {/* המספר הבא חושב מאז ומתמיד בשמירה, אבל אף אחד לא ידע
                           — ולכן מילאו אותו ביד וטעו. עכשיו הוא מוצג. */}
                       {!editingMovie && !form.episode_number && (
@@ -498,14 +500,11 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
                 <div>
                   <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>שנה</label>
-                  <input type="number" value={form.year} onChange={e => setForm(p => ({ ...p, year: e.target.value }))} style={inp} />
+                  <input type="text" inputMode="numeric" pattern="[0-9]*" value={form.year} onChange={e => setForm(p => ({ ...p, year: e.target.value }))} style={inp} />
                 </div>
                 <div>
                   <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>קטגוריה <span style={{ color: "#ff3b30" }}>*</span></label>
-                  <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} style={inp}>
-                    <option value="">בחר...</option>
-                    {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  <ZSelect value={form.category} onChange={v => setForm(p => ({ ...p, category: v }))} options={opts(categories)} style={inp} />
                 </div>
               </div>
               {/* description */}
@@ -730,7 +729,7 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                         <div style={{ display: "flex", gap: 6 }}>
                           <button onClick={() => { setEditingLiveId(ch.id); setLiveNameInput(ch.title); setLiveUrlInput(ch.video_url); setLiveThumbInput(ch.thumbnail_url || ""); setLiveSlugInput(ch.custom_slug || ""); }} style={{ background: "none", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 11, fontFamily: "inherit" }}>✏️ ערוך</button>
                           <button onClick={async () => {
-                            if (!window.confirm(`למחוק את השידור "${ch.title}"? הפעולה לא הפיכה.`)) return;
+                            if (!await zConfirm(`למחוק את השידור "${ch.title}"? הפעולה לא הפיכה.`)) return;
                             setLiveSaving(true);
                             try {
                               const all = await Movie.list("-created_date", 100000);
@@ -876,13 +875,10 @@ function BulkEpisodesPanel({ movies, seriesMap, existingSeriesNames, loadMovies,
       </div>
 
       <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
-      <select value={sn} onChange={e => setSerName(e.target.value)} style={{ ...inp, marginBottom: 10 }}>
-        <option value="">בחר סדרה קיימת...</option>
-        {existingSeriesNames.map(n => <option key={n} value={n}>{n}</option>)}
-      </select>
+      <ZSelect value={sn} onChange={setSerName} options={opts(existingSeriesNames)} placeholder="בחר סדרה קיימת..." style={{ ...inp, marginBottom: 10 }} />
 
       <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>עונה</label>
-      <input type="number" min="1" value={season} onChange={e => setSeason(e.target.value)} style={{ ...inp, marginBottom: 10 }} />
+      <input type="text" inputMode="numeric" pattern="[0-9]*" value={season} onChange={e => setSeason(e.target.value)} style={{ ...inp, marginBottom: 10 }} />
 
       <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>
         קישורים — שורה לכל פרק
@@ -1082,7 +1078,7 @@ function MergeSeriesPanel({ movies, loadMovies, cardStyle, inp, dot, MovieEntity
   const seriesNames = [...new Set(movies.filter(m => m.series_name).map(m => m.series_name))].sort();
   const handleMerge = async () => {
     if (!from || !to || from === to) { setStatus("⚠️ בחר שתי סדרות שונות"); return; }
-    if (!window.confirm(`למזג "${from}" לתוך "${to}"?`)) return;
+    if (!await zConfirm(`למזג "${from}" לתוך "${to}"?`)) return;
     setMerging(true); setStatus("ממזג...");
     try {
       const all = await MovieEntity.list("-created_date", 100000);
@@ -1097,11 +1093,11 @@ function MergeSeriesPanel({ movies, loadMovies, cardStyle, inp, dot, MovieEntity
       <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>מזג פרקים מסדרה אחת לתוך אחרת</div>
       <div style={{ marginBottom: 10 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>מ-סדרה (תימחק)</label>
-        <select value={from} onChange={e => setFrom(e.target.value)} style={inp}><option value="">בחר...</option>{seriesNames.map(n => <option key={n} value={n}>{n}</option>)}</select>
+        <ZSelect value={from} onChange={setFrom} options={opts(seriesNames)} style={inp} />
       </div>
       <div style={{ marginBottom: 14 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>לתוך סדרה (תישאר)</label>
-        <select value={to} onChange={e => setTo(e.target.value)} style={inp}><option value="">בחר...</option>{seriesNames.map(n => <option key={n} value={n}>{n}</option>)}</select>
+        <ZSelect value={to} onChange={setTo} options={opts(seriesNames)} style={inp} />
       </div>
       <button onClick={handleMerge} disabled={merging} style={{ width: "100%", background: merging ? "#aaa" : "#af52de", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: merging ? "default" : "pointer", fontFamily: "inherit" }}>
         {merging ? "ממזג..." : "🔀 מזג סדרות"}
@@ -1123,16 +1119,11 @@ function FindByTypePanel({ movies, cardStyle, inp, dot, onEdit }) {
       <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 12 }}>מצא את כל הפרקים עם סוג קישור מסוים כדי לעדכן אותם</div>
       <div style={{ marginBottom: 10 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
-        <select value={selectedSeries} onChange={e => setSelectedSeries(e.target.value)} style={inp}>
-          <option value="הכל">כל הסדרות והסרטים</option>
-          {seriesNames.map(n => <option key={n} value={n}>{n}</option>)}
-        </select>
+        <ZSelect value={selectedSeries} onChange={setSelectedSeries} options={[{ value: "הכל", label: "כל הסדרות והסרטים" }, ...opts(seriesNames)]} style={inp} />
       </div>
       <div style={{ marginBottom: 14 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סוג קישור ({results.length} תוצאות)</label>
-        <select value={selectedType} onChange={e => setSelectedType(e.target.value)} style={inp}>
-          {Object.entries(typeLabels).map(([val, label]) => <option key={val} value={val}>{label}</option>)}
-        </select>
+        <ZSelect value={selectedType} onChange={setSelectedType} options={Object.entries(typeLabels).map(([value, label]) => ({ value, label }))} style={inp} />
       </div>
       {results.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto" }}>
@@ -1173,11 +1164,11 @@ function SeriesCategoryPanel({ movies, categories, saveCats, loadMovies, cardSty
       <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>כל הפרקים יתעדכנו בבת אחת</div>
       <div style={{ marginBottom: 10 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
-        <select value={bulkSeries} onChange={e => setBulkSeries(e.target.value)} style={inp}><option value="">בחר...</option>{seriesNames.map(n => <option key={n} value={n}>{n}</option>)}</select>
+        <ZSelect value={bulkSeries} onChange={setBulkSeries} options={opts(seriesNames)} style={inp} />
       </div>
       <div style={{ marginBottom: 14 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>קטגוריה</label>
-        <select value={bulkCat} onChange={e => setBulkCat(e.target.value)} style={inp}><option value="">בחר...</option>{categories.map(c => <option key={c} value={c}>{c}</option>)}</select>
+        <ZSelect value={bulkCat} onChange={setBulkCat} options={opts(categories)} style={inp} />
       </div>
       <button onClick={handleAssign} disabled={loading} style={{ width: "100%", background: loading ? "#aaa" : "#5e5ce6", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: loading ? "default" : "pointer", fontFamily: "inherit" }}>
         {loading ? "מעדכן..." : "🏷️ עדכן קטגוריה לסדרה"}
@@ -1210,7 +1201,7 @@ function ExportContentPanel({ movies, cardStyle, dot, inp }) {
       <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>{movies.length} תכנים במאגר</div>
       <div style={{ marginBottom: 14 }}>
         <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סנן לפי קטגוריה</label>
-        <select value={filter} onChange={e => setFilter(e.target.value)} style={inp}>{categories.map(c => <option key={c} value={c}>{c}</option>)}</select>
+        <ZSelect value={filter} onChange={setFilter} options={opts(categories)} style={inp} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <button onClick={exportJSON} style={{ flex: 1, background: "#34c759", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>📤 JSON ({filtered.length})</button>
@@ -1258,7 +1249,7 @@ function ApiKeysPanel({ cardStyle, inp, dot }) {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("למחוק מפתח זה? אתרים שמשתמשים בו יאבדו גישה.")) return;
+    if (!await zConfirm("למחוק מפתח זה? אתרים שמשתמשים בו יאבדו גישה.")) return;
     try { await ApiKey.delete(id); load(); } catch {}
   };
 

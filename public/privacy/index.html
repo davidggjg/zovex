@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>מדיניות פרטיות · ZOVEX</title>
+<meta name="description" content="איזה מידע ZOVEX אוסף, למה, איפה הוא נשמר ואיך מוחקים אותו. שקיפות מלאה, בלי מכירת מידע ובלי תשלום." />
+<link rel="canonical" href="https://zovex.duckdns.org/privacy/" />
+<meta name="theme-color" content="#131A23" />
+<link rel="icon" type="image/jpeg" sizes="32x32" href="/favicon-32x32.png" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="ZOVEX" />
+<meta property="og:locale" content="he_IL" />
+<meta property="og:url" content="https://zovex.duckdns.org/privacy/" />
+<meta property="og:title" content="מדיניות פרטיות · ZOVEX" />
+<meta property="og:description" content="איזה מידע נאסף, למה, איפה הוא נשמר ואיך מוחקים אותו — בשקיפות מלאה." />
+<meta property="og:image" content="https://zovex.duckdns.org/og-privacy.jpg?v=1" />
+<meta property="og:image:secure_url" content="https://zovex.duckdns.org/og-privacy.jpg?v=1" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="ZOVEX · מדיניות פרטיות" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="מדיניות פרטיות · ZOVEX" />
+<meta name="twitter:description" content="איזה מידע נאסף, למה, איפה הוא נשמר ואיך מוחקים אותו." />
+<meta name="twitter:image" content="https://zovex.duckdns.org/og-privacy.jpg?v=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+<style>
+  :root{--bg:#131A23;--surface:#1B2430;--line:rgba(255,255,255,.09);--text:#F7F7F9;--sub:#A6A9B3;--muted:#737783;--red:#E50924;--redHi:#FF3348}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Heebo,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  body::before{content:"";position:fixed;inset:-20% -10% auto;height:70vh;pointer-events:none;z-index:0;
+    background:radial-gradient(60% 60% at 75% 20%,rgba(229,9,36,.20),transparent 70%),radial-gradient(50% 50% at 15% 10%,rgba(70,110,255,.14),transparent 70%)}
+  header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px max(16px,env(safe-area-inset-right));
+    background:rgba(19,26,35,.72);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border-bottom:1px solid var(--line)}
+  .logo{color:var(--red);font-weight:900;font-size:24px;letter-spacing:3px;text-decoration:none}
+  .home{margin-inline-start:auto;color:var(--text);text-decoration:none;font-size:14px;font-weight:700;padding:9px 16px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line)}
+  main{position:relative;z-index:1;max-width:820px;margin:0 auto;padding:30px 18px 70px}
+  .hero{display:flex;align-items:center;gap:16px;margin-bottom:8px}
+  .shield{flex:none;width:58px;height:58px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(229,9,36,.25),rgba(229,9,36,.08));border:1px solid rgba(255,51,72,.35)}
+  h1{font-size:clamp(26px,5vw,36px);font-weight:900;margin:0}
+  .upd{color:var(--muted);font-size:13px;margin:6px 0 22px}
+  .lead{font-size:16px;line-height:1.8;color:var(--sub);margin:0 0 22px}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 26px}
+  nav.toc a{color:var(--sub);text-decoration:none;font-size:13px;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+  nav.toc a:hover{color:var(--text);border-color:rgba(255,255,255,.2)}
+  section{background:linear-gradient(180deg,rgba(27,36,48,.75),rgba(27,36,48,.55));border:1px solid var(--line);border-radius:18px;padding:20px 20px 10px;margin-bottom:14px;scroll-margin-top:80px}
+  h2{font-size:18px;font-weight:800;margin:0 0 10px;display:flex;align-items:center;gap:9px}
+  h2 .n{flex:none;width:26px;height:26px;border-radius:9px;display:grid;place-items:center;font-size:13px;background:rgba(229,9,36,.16);color:var(--redHi)}
+  p,li{font-size:15px;line-height:1.8;color:#C9CCD3}
+  p{margin:0 0 10px}
+  ul{margin:0 0 10px;padding-inline-start:20px}
+  li{margin-bottom:6px}
+  strong{color:var(--text)}
+  a.inl{color:var(--redHi)}
+  footer{position:relative;z-index:1;text-align:center;color:var(--muted);font-size:12.5px;padding:0 16px 40px}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="/">ZOVEX</a>
+  <a class="home" href="/">חזרה לאתר</a>
+</header>
+<main>
+  <div class="hero">
+    <div class="shield" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF3348" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+    </div>
+    <h1>מדיניות פרטיות</h1>
+  </div>
+  <div class="upd">עודכן לאחרונה: 28 בנובמבר 2026</div>
+  <p class="lead">ZOVEX הוא שירות חינמי לצפייה בסרטים ובסדרות, באתר ובאפליקציות. המסמך הזה מסביר בשפה פשוטה איזה מידע נאסף, למה, איפה הוא נשמר, למי הוא מועבר ואיך מוחקים אותו. השימוש בשירות מהווה הסכמה למדיניות זו.</p>
+
+  <nav class="toc" aria-label="תוכן העניינים">
+    <a href="#collect">מה נאסף</a><a href="#why">למה</a><a href="#where">איפה נשמר</a><a href="#third">צדדים שלישיים</a>
+    <a href="#cookies">אחסון מקומי</a><a href="#rights">הזכויות שלכם</a><a href="#security">אבטחה</a><a href="#minors">קטינים</a>
+    <a href="#content">תוכן ואחריות</a><a href="#changes">שינויים</a><a href="#contact">יצירת קשר</a>
+  </nav>
+
+  <section id="collect"><h2><span class="n">1</span>איזה מידע נאסף</h2>
+    <ul>
+      <li><strong>בלי התחברות:</strong> מזהה מכשיר אקראי, שאין בו שום פרט מזהה. הוא משמש לשמירת העדפות ולמענה לפניות.</li>
+      <li><strong>בהתחברות עם Google (לא חובה):</strong> שם, כתובת אימייל, תמונת פרופיל ומזהה החשבון בגוגל, כפי שגוגל מוסרת אותם. איננו מקבלים ואיננו רואים את הסיסמה שלכם.</li>
+      <li><strong>פעילות צפייה:</strong> היסטוריית צפייה, נקודת העצירה בכל תוכן (להמשך צפייה) ורשימת מועדפים. נשמר רק למשתמשים מחוברים, ומקושר לחשבון.</li>
+      <li><strong>פניות לתמיכה:</strong> תוכן ההודעות שלכם, השם והאימייל שאיתם התחברתם.</li>
+      <li><strong>מידע טכני:</strong> כתובת IP, סוג הדפדפן או המכשיר, ומפתח זמני שמאמת שהבקשה הגיעה מהאתר או מהאפליקציה של ZOVEX. משמש לאבטחה, למניעת ניצול לרעה ולהגבלת עומסים.</li>
+      <li><strong>התראות (באפליקציה, אם אישרתם):</strong> מזהה התראות של המכשיר, כדי לשלוח עדכונים על תוכן חדש.</li>
+    </ul>
+  </section>
+
+  <section id="why"><h2><span class="n">2</span>למה המידע משמש</h2>
+    <ul>
+      <li>הפעלת השירות: הזרמת תוכן, המשך צפייה, מועדפים והתאמה אישית.</li>
+      <li>מענה לפניות תמיכה וטיפול בבקשות.</li>
+      <li>אבטחה: זיהוי ניסיונות פריצה, ספאם, משיכת תוכן אוטומטית ושימוש לרעה, וחסימתם.</li>
+      <li>שיפור יציבות ומהירות השירות.</li>
+    </ul>
+    <p><strong>איננו מוכרים מידע, איננו משתמשים בו לפרסום ממוקד, ואיננו אוספים פרטי תשלום.</strong> השירות חינמי לגמרי.</p>
+  </section>
+
+  <section id="where"><h2><span class="n">3</span>איפה המידע נשמר וכמה זמן</h2>
+    <ul>
+      <li>היסטוריה, מועדפים ופניות תמיכה נשמרים בשרת של ZOVEX, ומקושרים למזהה החשבון.</li>
+      <li>העדפות תצוגה, שפה וחלק מהמצב באתר נשמרים במכשיר שלכם בלבד.</li>
+      <li>מידע טכני לאבטחה נשמר לזמן קצר (בדרך כלל עד 24 שעות), ויומני שרת נמחקים באופן שוטף.</li>
+      <li>המידע נשמר כל עוד החשבון פעיל, או עד שתבקשו למחוק אותו.</li>
+    </ul>
+  </section>
+
+  <section id="third"><h2><span class="n">4</span>שירותים של צדדים שלישיים</h2>
+    <p>חלק מהשירות נשען על ספקים חיצוניים, ולכל אחד מהם מדיניות פרטיות משלו:</p>
+    <ul>
+      <li><strong>Google:</strong> התחברות לחשבון (רק אם בחרתם להתחבר).</li>
+      <li><strong>Telegram:</strong> אחסון קבצי הווידאו. הצפייה עוברת דרך השרת שלנו, ופרטים מזהים שלכם אינם מועברים לטלגרם.</li>
+      <li><strong>TMDB:</strong> תמונות ותקצירים. הבקשה לתמונות נשלחת ישירות מהמכשיר שלכם.</li>
+      <li><strong>GitHub:</strong> בניית קובץ ההתקנה של האפליקציה. ההורדה עצמה מתבצעת מהשרת שלנו.</li>
+      <li><strong>Cloudflare:</strong> העברה מאובטחת של חלק מהשידורים החיים.</li>
+    </ul>
+  </section>
+
+  <section id="cookies"><h2><span class="n">5</span>עוגיות ואחסון מקומי</h2>
+    <p>האתר אינו משתמש בעוגיות פרסום או מעקב. הוא משתמש באחסון המקומי של הדפדפן (localStorage ו-IndexedDB) כדי לזכור את ההתחברות, את ההעדפות ואת מפתח האבטחה של המכשיר. מחיקת נתוני האתר בדפדפן מוחקת את כל אלה.</p>
+  </section>
+
+  <section id="rights"><h2><span class="n">6</span>הזכויות שלכם</h2>
+    <p>אתם רשאים לבקש לעיין במידע שנשמר עליכם, לתקן אותו או למחוק אותו לגמרי, בהתאם לחוק הגנת הפרטיות. הבקשה נשלחת דרך כפתור <strong>תמיכה</strong> באתר, ונטפל בה בתוך זמן סביר. יציאה מהחשבון מוחקת את הנתונים המקומיים מהמכשיר.</p>
+  </section>
+
+  <section id="security"><h2><span class="n">7</span>אבטחת מידע</h2>
+    <p>התקשורת עם השירות מוצפנת (HTTPS), בקשות מהאפליקציות נחתמות במפתח ייחודי לכל מכשיר, ויש הגבלות קצב והגנות מפני ניצול לרעה. עם זאת, שום מערכת אינה חסינה לחלוטין, ואיננו יכולים להבטיח אבטחה מוחלטת.</p>
+  </section>
+
+  <section id="minors"><h2><span class="n">8</span>קטינים</h2>
+    <p>השירות אינו מיועד לילדים מתחת לגיל 13, ואיננו אוספים ביודעין מידע עליהם. הורה שסבור שילדו מסר לנו מידע יכול לפנות אלינו, ונמחק אותו.</p>
+  </section>
+
+  <section id="content"><h2><span class="n">9</span>תוכן, זכויות יוצרים והגבלת אחריות</h2>
+    <ul>
+      <li>ZOVEX אינו גובה תשלום ואינו מוכר תוכן. בעלי זכויות יכולים לבקש הסרה של תוכן דרך <a class="inl" href="/legal?doc=copyright">דף זכויות היוצרים</a>, ואנחנו מסירים תוכן מפר לאחר בדיקה.</li>
+      <li>שידורים חיים וחלק מהמקורות מתארחים אצל צדדים שלישיים, ואין לנו שליטה עליהם או על הזמינות שלהם.</li>
+      <li>השירות ניתן "כמות שהוא" (AS IS), בלי התחייבות לזמינות רציפה, לדיוק או להתאמה למטרה מסוימת. במידה המרבית שהדין מתיר, ZOVEX ומפעיליו אינם אחראים לנזק ישיר או עקיף שייגרם מהשימוש בשירות או מהעדר אפשרות להשתמש בו.</li>
+      <li>מי שגבה מכם כסף על ZOVEX אינו קשור אלינו. השירות חינמי לגמרי.</li>
+    </ul>
+  </section>
+
+  <section id="changes"><h2><span class="n">10</span>שינויים במדיניות</h2>
+    <p>ייתכן שנעדכן את המדיניות מעת לעת. תאריך העדכון האחרון מופיע בראש העמוד, והמשך השימוש אחרי עדכון מהווה הסכמה לנוסח המעודכן.</p>
+  </section>
+
+  <section id="contact"><h2><span class="n">11</span>יצירת קשר</h2>
+    <p>לכל שאלה, בקשה למחיקת מידע או פנייה בנושא פרטיות: כפתור <strong>תמיכה</strong> באתר, או בקבוצת הטלגרם של ZOVEX.</p>
+  </section>
+</main>
+<footer>© ZOVEX · שירות חינמי · <a class="inl" href="/">חזרה לאתר</a></footer>
+</body>
+</html>
