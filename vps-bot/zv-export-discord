@@ -1,0 +1,79 @@
+#!/bin/bash
+# ZOVEX · ייצוא מלא של בוט הדיסקורד לזיפ — הכל חוץ מהטוקן. sudo zv-export-discord
+set -u
+D=${ZV_D:-/opt/zovex-discord}; TS=$(date +%Y%m%d-%H%M); OUT=${ZV_OUT:-/root}/zovex-discord-full-$TS.zip
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; R="$W/zovex-discord"; mkdir -p "$R/server-files" "$R/patches" "$R/system" "$R/logs"
+RAW="https://raw.githubusercontent.com/davidggjg/zovex/claude/telegram-bots-video-freezing-m8rk0n"
+# 1. כל הקבצים בתיקיית הבוט, כולל גיבויים — חוץ מ-.env ו-__pycache__
+( cd "$D" && find . -type f ! -name '.env' ! -path './__pycache__/*' -print0 | xargs -0 -I{} cp --parents {} "$R/server-files/" )
+# שמות ההגדרות מ-.env בלבד (בלי ערכים)
+sed -E 's/=.*/=<hidden>/' "$D/.env" 2>/dev/null | grep -v '^\s*#' > "$R/server-files/env-keys-only.txt"
+# 2. סקריפטי התיקון מהמאגר + מסמך הרקע
+for f in fix_discord_welcome.py fix_discord_hideverify.py fix_discord_layout.py; do curl -fsSL "$RAW/vps-bot/$f" -o "$R/patches/$f" 2>/dev/null; done
+curl -fsSL "$RAW/PROMPT_discord.md" -o "$R/patches/PROMPT_discord-old.md" 2>/dev/null
+# 3. מערכת: השירות, גרסאות, מצב
+systemctl cat zovex-discord > "$R/system/zovex-discord.service.txt" 2>&1
+systemctl status zovex-discord --no-pager -l 2>&1 | head -20 > "$R/system/status.txt"
+{ echo "python: $(/usr/bin/python3 -V 2>&1)"; /usr/bin/python3 -m pip show discord.py 2>/dev/null | grep -E "^(Name|Version|Location)"; echo; echo "כל החבילות:"; /usr/bin/python3 -m pip list 2>/dev/null; } > "$R/system/python-versions.txt"
+{ echo "שרת: $(hostname) · $(lsb_release -ds 2>/dev/null || cat /etc/os-release | head -1)"; echo "IP: $(hostname -I | awk '{print $1}')"; P=$(systemctl show -p MainPID --value zovex-discord); echo "PID: $P · רץ מאז: $(ps -o lstart= -p $P 2>/dev/null)"; echo; stat -c "%n · נוצר: %w · שונה: %y · %s בייטים" $D/* 2>/dev/null; } > "$R/system/server-info.txt"
+# 4. לוגים (200 שורות אחרונות + שגיאות מהחודש)
+journalctl -u zovex-discord -n 200 --no-pager > "$R/logs/last-200.txt" 2>&1
+journalctl -u zovex-discord --since "-30 days" --no-pager 2>/dev/null | grep -iE "error|exception|traceback|warn" | tail -200 > "$R/logs/errors-30d.txt"
+# 5. רשימת הפקודות שהבוט רושם
+grep -nE "tree\.command\(|@bot\.event|async def on_|tasks\.loop|class .*View|class .*Modal" $D/bot.py > "$R/system/commands-and-events.txt" 2>/dev/null
+# 6. מסמך הסבר
+cat > "$R/README-HE.md" <<'X'
+# בוט הדיסקורד של ZOVEX — חבילת העברה לסשן תחזוקה
+
+## מה זה
+בוט דיסקורד לקהילת ZOVEX (Python, ספריית discord.py): אימות חברים לפני כניסה, טיקטים עם תמליל, תפקידים, ברוך-הבא.
+מזהה הבוט (Application/Bot ID): 1538248718846001373
+
+## איפה הכל יושב בשרת
+| מה | איפה |
+|---|---|
+| קוד הבוט (רץ עכשיו) | /opt/zovex-discord/bot.py |
+| חוקי השרת | /opt/zovex-discord/rules.py |
+| הטוקן (לא כלול בחבילה!) | /opt/zovex-discord/.env — DISCORD_TOKEN, ואולי DISCORD_OWNER_ID / DISCORD_GUILD_ID (ראה env-keys-only.txt) |
+| גיבויים של גרסאות קודמות | /opt/zovex-discord/bot.py.bak-* |
+| שירות systemd | zovex-discord · ExecStart=/usr/bin/python3 /opt/zovex-discord/bot.py |
+| פייתון | /usr/bin/python3 של המערכת (לא venv) |
+
+## פקודות שימושיות בשרת
+- הפעלה מחדש: systemctl restart zovex-discord
+- מצב: systemctl status zovex-discord
+- לוג חי: journalctl -u zovex-discord -f
+- רשימת פקודות הבוט: grep -n "tree.command" /opt/zovex-discord/bot.py
+
+## היסטוריה
+- 15.8.2026: הבוט הועתק לשרת פעם אחת. הגרסה הזו זהה לזו שבגיטהאב: מאגר davidggjg/zovex, ענף claude/vps-bot-deploy, תיקייה discord-bot/ (שם 932 שורות).
+- 10.9.2026: fix_discord_welcome — הודעת ברוך-הבא אחרי אימות, הסתרת ערוץ האימות.
+- 3.10.2026: fix_discord_layout — סידור ערוצים (הגרסה שרצה היום, כ-1013 שורות).
+- fix_discord_hideverify — פקודה /hideverify.
+- השרת לא מושך מגיטהאב: אין git בתיקייה ואין cron. עדכונים נעשו ישירות בשרת.
+
+## הבוט לא מושך נתונים חיצוניים
+אין בקוד כתובות API, קבצי נתונים או לולאות רענון. כל המידע מגיע מהחיבור הקבוע לדיסקורד.
+
+## דגשים
+- שם ערוץ האימות שונה ל-"✅-אימות" — חיפוש ערוצים לפי הכלה, לא לפי שוויון.
+- @everyone חייב לראות את ערוץ האימות; מסתירים רק מהתפקיד "מאומת".
+- /setup בונה מחדש את כל השרת — פקודה כבדה.
+- הבעלים מריץ פקודות מהטלפון: פקודה אחת בשורה אחת, בלי heredoc.
+
+## מבנה החבילה
+- server-files/ — כל הקבצים מהתיקייה בשרת (כולל גיבויים), בלי .env
+- patches/ — סקריפטי התיקון שהותקנו + מסמך רקע ישן
+- system/ — השירות, גרסאות פייתון/ספריות, מידע שרת, רשימת פקודות ואירועים
+- logs/ — לוגים אחרונים ושגיאות מהחודש
+X
+cp "$R/README-HE.md" "$R/PROMPT-new-session.md" && sed -i '1i # פרומט לסשן חדש — העתק לסשן יחד עם הזיפ\n\nאתה אחראי מעכשיו על תחזוקת בוט הדיסקורד של ZOVEX. דבר איתי בעברית בלבד. לפני כל שינוי קרא את הקוד האמיתי (server-files/bot.py). כל שינוי — סקריפט טלאי מעוגן עם --check ו---revert, ופקודה אחת בשורה אחת להרצה בשרת. אני אחבר מאגר גיטהאב נפרד לבוט.\n' "$R/PROMPT-new-session.md"
+# 7. בדיקת אבטחה: טוקן דיסקורד לא נמצא באף קובץ
+TOK=$(grep -oE '[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{20,}' "$D/.env" | head -1)
+if grep -rqIE '[MNO][A-Za-z0-9_-]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}' "$R" || { [ -n "$TOK" ] && grep -rqF -- "$TOK" "$R"; }; then
+  echo "🛑 נמצא טוקן באחד הקבצים — לא נוצר זיפ. שלח לי:"; grep -rlIE '[MNO][A-Za-z0-9_-]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}' "$R" | sed "s#$W/##"; exit 1; fi
+( cd "$W" && python3 -c "import zipfile,os,sys;z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f)) for r,_,fs in os.walk('zovex-discord') for f in fs];z.close()" "$OUT" ) && chmod 600 "$OUT"
+echo "✅ נוצר: $OUT ($(du -h "$OUT" | cut -f1)) · $(find "$R" -type f | wc -l) קבצים · בדיקת טוקן: נקי"
+N=$(python3 -c "import secrets;print(secrets.token_urlsafe(24))"); cp "$OUT" ${ZV_SITE:-/opt/zovex-site}/$N.zip && chmod 644 ${ZV_SITE:-/opt/zovex-site}/$N.zip
+echo "הורד מכאן: https://zovex.duckdns.org/$N.zip"
+echo "אחרי ההורדה מחק:  sudo rm ${ZV_SITE:-/opt/zovex-site}/$N.zip"
