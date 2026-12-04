@@ -127,8 +127,8 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   // קטגוריה ספציפית ושידורים חיים מטופלים למטה כרשת/כשורות ז'אנר, לא כאן.
 
   // שורת "המשך צפייה" — רק למחוברים עם היסטוריה
-  const continueWatchingItems = user && history && history.length > 0
-    ? history.slice(0, 10).map(h => {
+  const historyItems = user && history && history.length > 0
+    ? history.slice(0, 30).map(h => {
         const found = movies.find(m => m.id === h.media_id) ||
           Object.values(seriesMap).flatMap(s => s.episodes).find(e => e.id === h.media_id);
         // [resume] המיקום נוסע יחד עם הפריט.
@@ -151,6 +151,11 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
                 ...(se ? {_label: se} : {})};
       }).filter(Boolean)
     : [];
+  // "המשך צפייה" = רק מה שבאמת נעצר באמצע: לפחות דקה נצפתה ונשארה יותר מדקה.
+  // צפייה שהסתיימה נשמרת בשרת כמיקום 0, ולכן לא מופיעה כאן כאילו צריך להמשיך.
+  const continueWatchingItems = historyItems.filter(m =>
+    Number(m.position) >= 60 && Number(m.duration) > 0 && Number(m.duration) - Number(m.position) > 60
+  ).slice(0, 15);
 
   // אם בוחרים "היסטוריה" — הצג שתי שורות: המשך צפייה, ואחריה היסטוריה מלאה
   // חשוב: הבדיקה הזו חייבת להיות *לפני* ה-early-return של "לא נמצאו תוצאות"
@@ -181,10 +186,12 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   if (selectedCategory === "היסטוריה") {
     return (
       <div style={{ paddingTop: 8 }}>
-        {continueWatchingItems.length > 0 ? (
+        {historyItems.length > 0 ? (
           <>
-            <NetflixRow title="▶️ המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
-            <NetflixRow title="📋 היסטוריית צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+            {continueWatchingItems.length > 0 && (
+              <NetflixRow title="▶️ המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+            )}
+            <NetflixRow title="📋 היסטוריית צפייה" items={historyItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
           </>
         ) : (
           <div style={{ textAlign: "center", padding: "60px 20px", color: "#aaa" }}>
@@ -242,8 +249,11 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
 
   return (
     <div style={{ paddingTop: 8 }}>
-      {/* שורת "המשך צפייה" מוצגת אך ורק בתוך קטגוריית "היסטוריה" (למעלה) —
-          לא במסך הראשי/"הכל" ולא בשום קטגוריה אחרת */}
+      {/* "המשך צפייה" בראש מסך הבית — מה שהתחלת באתר או באפליקציה, עם פס התקדמות */}
+      {selectedCategory === "הכל" && !searchTerm && continueWatchingItems.length > 0 && (
+        <NetflixRow title="▶️ המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop}
+                    handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+      )}
       {hasLiveRow && <LiveBanner liveChannels={liveItems} onPlay={handleItemClick} isDesktop={isDesktop} />}
       {rowsToShow.map(row => (
         <NetflixRow

@@ -116,7 +116,9 @@ export default function SearchPage({ movies, seriesMap, liveChannels, onClose,
         <div style={{ display: "flex", gap: 7, marginTop: 10, overflowX: "auto",
                       paddingBottom: 2, paddingInlineEnd: 14, scrollbarWidth: "none",
                       WebkitOverflowScrolling: "touch" }}>
-          {[["all", "הכל"], ["movie", "סרטים"], ["series", "סדרות"], ["live", "שידורים חיים"]]
+          {/* "שידורים חיים" מוצג רק כשיש לפחות ערוץ אחד שהופעל בפאנל */}
+          {[["all", "הכל"], ["movie", "סרטים"], ["series", "סדרות"],
+            ...((liveChannels || []).length ? [["live", "שידורים חיים"]] : [])]
             .map(([k, label]) => (
               <button key={k} onClick={() => setKind(k)} style={CHIP(kind === k)}>{label}</button>
             ))}

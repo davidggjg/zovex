@@ -24,6 +24,10 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
   // בונה ממנו את הכתובת כשאין ‎custom_slug‎.
   const title = item._label || (isSer ? item.name : item.title);
   const href = buildCardHref(item, isSer, isLive);
+  // המשך צפייה: מיקום ואורך מגיעים מהשרת (/api/history) — אותו נתון כמו באפליקציה
+  const pos = Number(item.position) || 0, dur = Number(item.duration) || 0;
+  const resume = !isLive && pos > 0 && dur > 0 && pos < dur
+    ? { pct: Math.max(2, Math.min(100, (pos / dur) * 100)), left: dur - pos } : null;
   return (
     <a
       href={href}
@@ -58,6 +62,12 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
         ) : (
           <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, background: "#1c1c1e", color: "#666" }}>🎬</div>
         )}
+        {resume && (
+          // פס התקדמות — כמה מהסרט/הפרק כבר נצפה (המשך צפייה)
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 4, background: "rgba(255,255,255,0.22)" }}>
+            <div style={{ height: "100%", width: `${resume.pct}%`, background: colors.primary }} />
+          </div>
+        )}
         {isSer && !isLive && <div style={{ position: "absolute", top: 7, right: 7, background: "rgba(0,0,0,.65)", borderRadius: 7, padding: "2px 7px", fontSize: 9, color: "#fff", fontWeight: 700 }}>סדרה</div>}
         {isLive && (
           <div style={{ position: "absolute", top: 7, right: 7, background: "#e50914", borderRadius: 7, padding: "2px 7px", fontSize: 9, color: "#fff", fontWeight: 900, display: "flex", alignItems: "center", gap: 3 }}>
@@ -67,6 +77,11 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
         )}
       </div>
       <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: "#f2f2f2", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right", padding: "0 2px" }}>{title}</div>
+      {resume && (
+        <div style={{ fontSize: 10.5, color: colors.textSecondary, marginTop: 2, textAlign: "right", padding: "0 2px" }}>
+          {resume.left >= 60 ? `נשארו ${Math.round(resume.left / 60)} דק׳` : "נשארה פחות מדקה"}
+        </div>
+      )}
     </a>
   );
 }
