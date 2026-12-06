@@ -40,7 +40,8 @@ PLATS = ("web", "android", "pc")
 ATT_RANK = {"none": 0, "app": 1, "turnstile": 2, "integrity": 3}
 
 # מגבלות התנהגות לסשן לשעה. חריגה ⇒ חסימת הסשן.
-RULES = {"catalog": 120, "item": 1500, "fb_send": 10, "fb_read": 180, "user": 2000, "refresh": 600}
+# fb_read: צ'אט התמיכה מתרענן כל 15ש (240/שעה) — הגבול חייב להיות מעל זה בהרבה
+RULES = {"catalog": 120, "item": 1500, "fb_send": 60, "fb_read": 1500, "user": 3000, "refresh": 600}
 HANDSHAKE_PER_IP_HOUR = int(os.environ.get("ZV_HANDSHAKE_PER_IP", "60"))
 
 _lock = threading.Lock()
