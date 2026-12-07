@@ -323,3 +323,59 @@ def admin_delete(review_id: str, request: Request,
         return {"ok": True}
     finally:
         con.close()
+
+
+# ── פאנל הניהול הראשי (admin.html) ──────────────────────────────────────
+# ניהול הביקורות יושב רק בפאנל הראשי, לא באפליקציה. הנתיבים מתחת ל-‎/admin/‎
+# (לא ‎/reviews/‎) כדי שאימות האפליקציה לא יחול עליהם — הפאנל הוא דפדפן, לא
+# אפליקציה — והאימות הוא סיסמת הפאנל בגוף הבקשה, כמו בכל שאר הפאנל.
+panel_router = APIRouter(prefix="/admin/reviews", tags=["reviews-panel"])
+
+
+class PanelListIn(BaseModel):
+    password: str = ""
+    limit: int = Field(500, ge=1, le=2000)
+    offset: int = Field(0, ge=0)
+
+
+class PanelDeleteIn(BaseModel):
+    password: str = ""
+    id: str
+
+
+def _panel_auth(request: Request, password: str):
+    if ADMIN_CHECK is None:
+        raise HTTPException(status_code=503, detail="בדיקת סיסמה לא מחוברת")
+    if not ADMIN_CHECK(request, password or ""):
+        raise HTTPException(status_code=403, detail="הפעולה הזו מותרת למנהל הראשי בלבד")
+
+
+@panel_router.post("/list")
+def panel_list(body: PanelListIn, request: Request):
+    _panel_auth(request, body.password)
+    con = _connect()
+    try:
+        rows = con.execute(
+            "SELECT * FROM reviews ORDER BY COALESCE(edited_ts, ts) DESC LIMIT ? OFFSET ?",
+            (body.limit, body.offset),
+        ).fetchall()
+        out = _summary(con)
+        out["items"] = [_admin_view(r) for r in rows]
+        out["total"] = out["count"]
+        return out
+    finally:
+        con.close()
+
+
+@panel_router.post("/delete")
+def panel_delete(body: PanelDeleteIn, request: Request):
+    _panel_auth(request, body.password)
+    con = _connect()
+    try:
+        cur = con.execute("DELETE FROM reviews WHERE id=?", (body.id,))
+        con.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="הביקורת כבר לא קיימת")
+        return {"ok": True}
+    finally:
+        con.close()

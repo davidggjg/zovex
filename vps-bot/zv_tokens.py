@@ -41,7 +41,8 @@ ATT_RANK = {"none": 0, "app": 1, "turnstile": 2, "integrity": 3}
 
 # מגבלות התנהגות לסשן לשעה. חריגה ⇒ חסימת הסשן.
 # fb_read: צ'אט התמיכה מתרענן כל 15ש (240/שעה) — הגבול חייב להיות מעל זה בהרבה
-RULES = {"catalog": 120, "item": 1500, "fb_send": 60, "fb_read": 1500, "user": 3000, "refresh": 600}
+RULES = {"catalog": 120, "item": 1500, "fb_send": 60, "fb_read": 1500, "user": 3000, "refresh": 600,
+         "rv_read": 1500, "rv_send": 30}
 HANDSHAKE_PER_IP_HOUR = int(os.environ.get("ZV_HANDSHAKE_PER_IP", "60"))
 
 _lock = threading.Lock()
@@ -218,6 +219,9 @@ def classify(method: str, path: str) -> Optional[str]:
         return "user"
     if path == "/api/refresh-stream":
         return "refresh"
+    # ביקורות מהאפליקציה. ניהול מהפאנל יושב ב-/admin/reviews ולא נכנס לכאן.
+    if path.startswith("/reviews/"):
+        return "rv_read" if method == "GET" else "rv_send"
     return None
 
 
