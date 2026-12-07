@@ -84,6 +84,7 @@ server {
     location /panel        { include snippets/zovex-proxy.conf; }
     location /uploads/     { include snippets/zovex-proxy.conf; }
     location /feedback/    { include snippets/zovex-proxy.conf; }
+    location /reviews/     { include snippets/zovex-proxy.conf; }
     location /app/         { include snippets/zovex-proxy.conf; }
     location /pool/        { include snippets/zovex-proxy.conf; }
     location /import/      { include snippets/zovex-proxy.conf; }
