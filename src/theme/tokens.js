@@ -13,16 +13,21 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const colors = {
-  // הורם משחור לכחול־אפור רך: המסך צריך להרגיש אוויר, לא חור.
-  bg: "#131A23",
-  surface: "#1B2430",
-  surfaceElevated: "#24303E",
+  // [v17] זהה לאפליקציה (zovex-android, ענף העיצוב החדש). הרקע חזר
+  // לשחור־סגול עמוק: על הרקע הזה ה"אורורה" האדומה־סגולה־כחולה בראש
+  // המסך נראית כמו אור, ובכחול־אפור היא נבלעה.
+  bg: "#07070C",
+  surface: "#11121A",
+  surfaceElevated: "#1A1C28",
   primary: "#E50924",
   primaryHi: "#FF3348",
   text: "#F7F7F9",
   textSecondary: "#A6A9B3",
   textMuted: "#737783",
-  border: "#334052",
+  border: "#292D37",
+  auroraRed: "#E50924",
+  auroraViolet: "#6B2CF5",
+  auroraBlue: "#1D5CFF",
   success: "#3CBF8A",
   warning: "#F2B84B",
 
@@ -49,7 +54,8 @@ export const font = {
   weightBold: 800, weightMed: 600,
 };
 
-export const motion = { fast: 120, base: 180, slow: 220 };
+export const motion = { fast: 120, base: 180, slow: 220, screen: 260 };
+export const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 // ── עומק ────────────────────────────────────────────────────────────────
 //

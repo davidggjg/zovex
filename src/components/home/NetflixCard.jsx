@@ -1,6 +1,5 @@
 import { colors, radius, depth, lift } from "@/theme/tokens";
 import React from "react";
-import { Eye } from "lucide-react";
 
 // בונה את כתובת ה-URL האמיתית של הכרטיס — בדיוק אותו נוסחה כמו ב-handleItemClick
 // ב-Home.jsx, כדי שיהיה קישור <a href> אמיתי וניתן-לסריקה, לא רק onClick.
@@ -18,16 +17,34 @@ function buildCardHref(item, isSer, isLive) {
   return `/${slug}`;
 }
 
+// ── הכרטיס: העתק של NetflixCard מהאפליקציה ──────────────────────────────
+//
+// תמונה ברדיוס 12 על surfaceElevated, ומתחתיה גוש טקסט בגובה **קבוע**:
+// שם בשתי שורות (15/19, מודגש) ושורת meta קטנה ("סרט · 2009"). הגובה
+// קבוע כדי ששם בשורה אחת ושם בשתיים לא ייתנו כרטיסים בגבהים שונים באותה
+// שורה. זה מה שגרם באפליקציה לשורה "לקפוץ".
+//
+// על הפוסטר עצמו אין תג "סדרה". הסוג כתוב בשורת ה-meta, כמו שם. LIVE
+// נשאר על התמונה, כי הוא מצב ולא סוג.
+const TITLE_LH = 19, TITLE_H = 5 + TITLE_LH * 2, META_H = 16;
+
+function metaOf(item, isSer, isLive) {
+  if (isLive) return "שידור חי";
+  const kind = isSer ? "סדרה" : "סרט";
+  const year = item.year || (item.episodes && item.episodes[0] && item.episodes[0].year);
+  return year ? `${kind} · ${year}` : kind;
+}
+
 function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
-  // [hist_label] ‎_label‎ גובר כשהוא קיים — שורת "המשך צפייה" משתמשת בו
-  // כדי להציג עונה ופרק. לא דורסים את ‎title‎ עצמו, כי ‎buildCardHref‎
-  // בונה ממנו את הכתובת כשאין ‎custom_slug‎.
-  const title = item._label || (isSer ? item.name : item.title);
+  // פרק בודד (המשך צפייה, היסטוריה): השם הוא שם הסדרה, והפרק עצמו
+  // ("ע׳2 פ׳5") יושב בתג על התמונה, כמו epBadge באפליקציה.
+  const title = isSer ? item.name : (item.series_name || item.title);
+  const epLabel = item._label ? item._label.split(" · ").slice(1).join(" · ") : "";
   const href = buildCardHref(item, isSer, isLive);
-  // המשך צפייה: מיקום ואורך מגיעים מהשרת (/api/history) — אותו נתון כמו באפליקציה
   const pos = Number(item.position) || 0, dur = Number(item.duration) || 0;
   const resume = !isLive && pos > 0 && dur > 0 && pos < dur
     ? { pct: Math.max(2, Math.min(100, (pos / dur) * 100)), left: dur - pos } : null;
+  const rate = Number(item.rating || item.vote_average || 0);
   return (
     <a
       href={href}
@@ -35,61 +52,79 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
       onClick={e => { e.preventDefault(); onClick(item, isSer); }}
       style={{ flexShrink: 0, width: cardW, cursor: "pointer", direction: "rtl" }}
     >
-      {/* ההרמה, הצל וטבעת המיקוד יושבים ב-CSS (‎.zv-card‎ ב-index.css) ולא
-          במטפלי עכבר: בטלוויזיה אין עכבר, ו-focus-visible הוא הדרך היחידה
-          שהכרטיס שהשלט עומד עליו ייראה שונה מהשאר. */}
-      <div className="zv-card__art" style={{ width: cardW, height: cardH, background: isLive ? colors.surface : colors.surfaceElevated,
-                 // הגבול זהה לכל כרטיס; מה שמסמן "חי" הוא הזוהר והתג,
-                 // לא קו אדום עבה שמתחרה עם התמונה עצמה.
-                 border: `1px solid ${colors.glassBorder}`,
-                 borderRadius: radius.card,
-                 // עומק אמיתי במקום מסגרת: קו פנימי בהיר בקצה העליון
-                 // וצל רחב עם היסט מטה. בשידור חי מתווסף זוהר אדום.
-                 ...depth(1),
-                 ...(isLive ? { boxShadow: `${depth(1).boxShadow}, 0 0 26px ${colors.focusTint}` } : {}),
-                 ...lift }}>
-        {isLive && item.thumbnail_url ? (
-          // contain ולא cover: לוגו ערוץ חייב להיראות במלואו. הרקע הרדיאלי
-          // ממלא את השוליים שנוצרים סביבו כשיחס הלוגו אינו 16:9.
-          <img src={item.thumbnail_url} alt={title} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "contain", padding: 12, display: "block", background: "radial-gradient(circle at 50% 38%, #24242c 0%, #131316 100%)" }} onError={e => e.target.style.display = "none"} />
-        ) : isLive ? (
-          <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "linear-gradient(135deg,#1a1a1a,#2a0a0c)" }}>
-            <Eye size={30} color="#e50914" strokeWidth={2} />
-            <span style={{ fontSize: 10, color: "#fff", fontWeight: 700, textAlign: "center", padding: "0 8px" }}>שידור חי</span>
-          </div>
-        ) : item.thumbnail_url ? (
-          <img src={item.thumbnail_url} alt={title} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} onError={e => e.target.style.display = "none"} />
+      <div className={"zv-card__art" + (isLive ? " is-live" : "")}
+           style={{ width: "100%", height: cardH, aspectRatio: cardH ? undefined : "1 / 1.48",
+                    background: colors.surfaceElevated,
+                    borderRadius: radius.card }}>
+        {item.thumbnail_url ? (
+          <img src={item.thumbnail_url} alt={title} loading="lazy" decoding="async"
+               style={{ width: "100%", height: "100%", display: "block",
+                        objectFit: isLive ? "contain" : "cover", padding: isLive ? 8 : 0 }}
+               onError={e => e.target.style.display = "none"} />
         ) : (
-          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, background: "#1c1c1e", color: "#666" }}>🎬</div>
+          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center",
+                        justifyContent: "center", fontSize: 28 }}>{isLive ? "📡" : "🎬"}</div>
         )}
-        {resume && (
-          // פס התקדמות — כמה מהסרט/הפרק כבר נצפה (המשך צפייה)
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 4, background: "rgba(255,255,255,0.22)" }}>
-            <div style={{ height: "100%", width: `${resume.pct}%`, background: colors.primary }} />
-          </div>
-        )}
-        {isSer && !isLive && <div style={{ position: "absolute", top: 7, right: 7, background: "rgba(0,0,0,.65)", borderRadius: 7, padding: "2px 7px", fontSize: 9, color: "#fff", fontWeight: 700 }}>סדרה</div>}
         {isLive && (
-          <div style={{ position: "absolute", top: 7, right: 7, background: "#e50914", borderRadius: 7, padding: "2px 7px", fontSize: 9, color: "#fff", fontWeight: 900, display: "flex", alignItems: "center", gap: 3 }}>
-            <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#fff", display: "inline-block", animation: "livePulseDot 1.5s ease-in-out infinite" }} />
+          <div style={{ position: "absolute", top: 8, right: 8, background: colors.primary,
+                        border: `1px solid ${colors.primaryHi}`, borderRadius: radius.pill,
+                        padding: "3px 8px", fontSize: 10, color: "#fff", fontWeight: 800,
+                        display: "flex", alignItems: "center", gap: 4, lineHeight: 1.2 }}>
+            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#fff",
+                           display: "inline-block", animation: "livePulseDot 1.4s ease-in-out infinite" }} />
             LIVE
           </div>
         )}
+        {epLabel && (
+          <div style={{ position: "absolute", bottom: 6, left: 6, right: 6, textAlign: "center",
+                        background: "rgba(0,0,0,0.72)", borderRadius: 6, padding: "3px 4px",
+                        fontSize: 10, color: "#fff", fontWeight: 800, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap",
+                        marginBottom: resume ? 4 : 0 }}>
+            {epLabel}
+          </div>
+        )}
+        {resume && (
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3,
+                        background: "rgba(255,255,255,0.25)" }}>
+            <div style={{ height: "100%", width: `${resume.pct}%`, background: colors.primary }} />
+          </div>
+        )}
       </div>
-      <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: "#f2f2f2", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right", padding: "0 2px" }}>{title}</div>
-      {resume && (
-        <div style={{ fontSize: 10.5, color: colors.textSecondary, marginTop: 2, textAlign: "right", padding: "0 2px" }}>
-          {resume.left >= 60 ? `נשארו ${Math.round(resume.left / 60)} דק׳` : "נשארה פחות מדקה"}
+      <div style={{ height: TITLE_H + META_H, overflow: "hidden" }}>
+        <div className="zv-card__title" style={{ height: TITLE_H, paddingTop: 5, paddingInline: 2,
+                      fontSize: 15, lineHeight: `${TITLE_LH}px`, fontWeight: 700,
+                      color: colors.text, textAlign: "right", overflow: "hidden",
+                      display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+          {title}
         </div>
-      )}
+        <div style={{ height: META_H, display: "flex", alignItems: "center", gap: 6,
+                      paddingInline: 2, direction: "rtl" }}>
+          <span style={{ color: colors.textMuted, fontSize: 11, fontWeight: 600,
+                         whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {metaOf(item, isSer, isLive)}
+          </span>
+          {rate > 0 && <span style={{ color: "#FFC02E", fontSize: 11, fontWeight: 800 }}>★ {rate.toFixed(1)}</span>}
+        </div>
+      </div>
     </a>
   );
 }
 
-// כמה כרטיסים נטענים ל-DOM בהתחלה בכל שורה, ומספר שמתווסף בכל "טעינה נוספת".
-// בלי זה, שורה עם מאות פריטים (למשל קטגוריה שלמה) יוצרת מיד מאות תגי <img>
-// בפעם אחת - כבד בטעינה ראשונית גם עם loading="lazy", כי הדפדפן עדיין בונה
-// את כל האלמנטים מראש. במקום זה טוענים דף ראשון קטן ומרחיבים כשמתקרבים לסוף.
+// רוחב כרטיס כמו באפליקציה: שלוש עמודות בטלפון, ‎(SW − 16 − 3·10) / 3‎,
+// גובה ‎1.48 × רוחב‎. במחשב ובטלוויזיה רוחב קבוע.
+export function useCardSize(isDesktop) {
+  const [vw, setVw] = React.useState(() => { try { return window.innerWidth; } catch { return 390; } });
+  React.useEffect(() => {
+    const f = () => setVw(window.innerWidth);
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  const tv = typeof document !== "undefined" && document.documentElement.hasAttribute("data-tv");
+  const w = tv ? 210 : isDesktop ? 176 : Math.max(96, Math.floor((Math.min(vw, 760) - 16 - 30) / 3));
+  return { cardW: w, cardH: Math.floor(w * 1.48), vw };
+}
+
 const ROW_PAGE_SIZE = 20;
 
 // תקרה לשורה במסך הבית. בלעדיה שורה אחת יכולה להימשך למאות פריטים, ומסך
@@ -106,8 +141,7 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
   // ערוץ חי אינו פוסטר. הלוגו שלו ריבועי או רוחבי, ומלבן 2:3 עם
   // objectFit: cover חתך אותו — זה מה שנראה כמו "מפוצל לחצי, לא רואים
   // כלום". אריח 16:9 מתאים לצורת הלוגו, ושאר הכרטיסים גדלו מעט.
-  const cardW = isLiveRow ? (isDesktop ? 250 : 192) : (isDesktop ? 184 : 143);
-  const cardH = isLiveRow ? (isDesktop ? 141 : 108) : (isDesktop ? 260 : 202);
+  const { cardW, cardH } = useCardSize(isDesktop);
   const [visibleCount, setVisibleCount] = React.useState(ROW_PAGE_SIZE);
 
   // הרשימה עצמה משתנה (חיפוש/קטגוריה) - איפוס לדף הראשון בכל פעם שהתוכן משתנה
@@ -141,31 +175,30 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
   const visibleItems = capped.slice(0, visibleCount);
 
   return (
-    <div style={{ marginBottom: isDesktop ? 36 : 28, direction: "rtl" }}>
-      {/* כותרת שורה */}
-      <div style={{ padding: "0 16px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {isLiveRow && <Eye size={16} color="#e50914" />}
-          <h2 style={{ fontSize: isDesktop ? 21 : 18, fontWeight: 900, color: "#fff", margin: 0, letterSpacing: "-0.3px" }}>{title}</h2>
-          <span style={{ fontSize: 12, color: "#888" }}>({items.length})</span>
+    <div style={{ marginBottom: isDesktop ? 30 : 22, direction: "rtl" }}>
+      {/* כותרת שורה כמו rowHeader באפליקציה: 20px, 800, צמודה לימין,
+          בלי ספירה. נקודת LIVE פועמת לפני שורות שידור חי. החיצים ו"ראה
+          הכל" הם תוספת של האתר: במחשב אין החלקה באצבע. */}
+      <div style={{ padding: "0 14px", marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          {isLiveRow && <span style={{ width: 9, height: 9, borderRadius: "50%", background: colors.primary, flexShrink: 0, animation: "livePulseDot 1.4s ease-in-out infinite" }} />}
+          <h2 className="zv-row__title" style={{ fontSize: 20, fontWeight: 800, color: colors.text, margin: 0, letterSpacing: "0.2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h2>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {/* "ראה הכל" בצד השני של החיצים: החיצים מזיזים בתוך השורה,
-              וזה יוצא ממנה אל הקטגוריה כולה. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {onSeeAll && (
-            <button
-              onClick={onSeeAll}
-              style={{ background: "none", border: "none", color: "#bbb", cursor: "pointer", fontFamily: "inherit", fontSize: isDesktop ? 14 : 13, fontWeight: 700, padding: "6px 8px", marginLeft: 2, whiteSpace: "nowrap" }}
-            >
-              ראה הכל ›
+            <button onClick={onSeeAll} className="zv-row__all"
+              style={{ background: "none", border: "none", color: colors.textSecondary, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, padding: "6px 6px", whiteSpace: "nowrap" }}>
+              הכל ›
             </button>
           )}
-          <button onClick={() => scroll("right")} style={{ background: "rgba(255,255,255,0.055)", backdropFilter: "blur(14px) saturate(150%)", WebkitBackdropFilter: "blur(14px) saturate(150%)", border: "1px solid rgba(255,255,255,0.11)", color: "#fff", borderRadius: "50%", width: 32, height: 32, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }}>›</button>
-          <button onClick={() => scroll("left")} style={{ background: "rgba(255,255,255,0.055)", backdropFilter: "blur(14px) saturate(150%)", WebkitBackdropFilter: "blur(14px) saturate(150%)", border: "1px solid rgba(255,255,255,0.11)", color: "#fff", borderRadius: "50%", width: 32, height: 32, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }}>‹</button>
+          {isDesktop && <>
+            <button onClick={() => scroll("right")} aria-label="הקודם" className="zv-row__arrow">›</button>
+            <button onClick={() => scroll("left")} aria-label="הבא" className="zv-row__arrow">‹</button>
+          </>}
         </div>
       </div>
       {/* הcarousel */}
-      <div ref={rowRef} onScroll={handleScroll} style={{ display: "flex", gap: 10, overflowX: "auto", scrollbarWidth: "none", msOverflowStyle: "none", padding: "4px 16px 8px", direction: "ltr" }}>
+      <div ref={rowRef} onScroll={handleScroll} className="zv-row__list" style={{ display: "flex", gap: 6, overflowX: "auto", scrollbarWidth: "none", msOverflowStyle: "none", padding: "4px 13px 10px", direction: "ltr", scrollSnapType: "x proximity", overscrollBehaviorX: "contain" }}>
         {visibleItems.map((item) => {
           const isSer = !!item.episodes;
           const isLive = !!item.is_live;
@@ -189,12 +222,10 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
             style={{
               flexShrink: 0, width: cardW, height: cardH, cursor: "pointer",
               display: "flex", flexDirection: "column", alignItems: "center",
-              justifyContent: "center", gap: 10, borderRadius: 12,
+              justifyContent: "center", gap: 10, borderRadius: radius.card,
               fontFamily: "inherit", color: "#fff",
-              background: "rgba(255,255,255,0.055)",
-              backdropFilter: "blur(14px) saturate(150%)",
-              WebkitBackdropFilter: "blur(14px) saturate(150%)",
-              border: "1px solid rgba(255,255,255,0.11)",
+              background: colors.glass,
+              border: `1px solid ${colors.glassBorder}`,
             }}
           >
             <span style={{

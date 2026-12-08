@@ -7,17 +7,30 @@ import { t, getLanguage, setLanguage, catName } from '../../i18n';
 // קישור בתוך משפט: כפתור מבחינת הנגישות, קישור מבחינת המראה.
 const freeLinkStyle = {
   background: "none", border: "none", padding: 0, font: "inherit",
-  color: "#fff", textDecoration: "underline", cursor: "pointer",
+  color: "#8AB4F8", fontWeight: 700, cursor: "pointer",
 };
 
 const menuItemStyle = {
-  padding: "11px 14px", fontSize: 13, color: "#e5e5e5",
+  padding: "13px 16px", fontSize: 14, color: colors.text,
   cursor: "pointer", fontWeight: 600,
+};
+
+// catsModalBtn של האפליקציה: זכוכית, קו דק, גלולה.
+const pillStyle = {
+  display: "inline-flex", alignItems: "center", gap: 7,
+  background: colors.glass, border: `1px solid ${colors.glassBorder}`,
+  borderRadius: radius.pill, padding: "8px 14px", cursor: "pointer",
+  fontFamily: "inherit", color: colors.text, fontSize: 14, fontWeight: 700,
+  whiteSpace: "nowrap",
 };
 import { Search, Send, Eye, ChevronDown, X, Download } from "lucide-react";
 import { SPIN, ls, lsSet } from "./helpers";
-import { NetflixRows, RecentlyAddedBanner } from "./ContentRows";
-import AmbientGlow, { AMBIENT_KEYFRAMES } from "./AmbientGlow";
+import { NetflixRows, HeroBanner } from "./ContentRows";
+import AuroraBackdrop from "./AuroraBackdrop";
+import SideMenu, { SIDE_MENU_CSS, RAIL } from "./SideMenu";
+import ProfilePage, { PROFILE_CSS } from "./ProfilePage";
+import ZvIcon, { categoryIconName } from "./ZvIcons";
+import { detectTvFromWindow, isWideLayout } from "@/theme/tvMode";
 import SupportModal from "./SupportModal";
 
 // מסך הבית — לוגו, חיפוש, תפריט משתמש, קטגוריות, ורשימות התוכן
@@ -44,7 +57,7 @@ export default function HomePage({
   user, onLogout, loginWithGoogle, searchTerm, setSearchTerm, selectedCategory, setSelectedCategory,
   allCategories, refreshHistory, onLogoClick, onOpenSearch,
   movies, seriesMap, liveChannels, isDesktop, handleItemClick, handleContinueWatchingClick, history,
-  favIds,
+  favIds, onHeroPlay,
 }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   // פס ההודעה שלמעלה. נסגר לחודש ולא לתמיד: מי ששילם למישהו על ZOVEX
@@ -79,6 +92,50 @@ export default function HomePage({
   }, []);
   const userMenuRef = useRef(null);
 
+  // ── פריסה רחבה: טלוויזיה, או מחשב עם עכבר ומסך רחב ──────────────────
+  // באפליקציה הטלוויזיה מקבלת תפריט צד (TvSidebar) ואין לה סרגל תחתון.
+  // באתר אותו דבר, וגם מחשב שולחני: סרגל תחתון של טלפון על מסך 1920
+  // נראה כמו טלפון מתוח. עכבר מרחף פותח את התפריט כמו שהפוקוס פותח אותו
+  // בשלט.
+  const calcWide = () => isWideLayout();
+  const [wide, setWide] = useState(calcWide);
+  const tv = (() => { try { return detectTvFromWindow(); } catch { return false; } })();
+  useEffect(() => {
+    const f = () => setWide(calcWide());
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  // ── דף החשבון ─────────────────────────────────────────────────────────
+  // מסך שלם, כמו ProfilePanel באפליקציה. נכנס להיסטוריה של הדפדפן
+  // (‎#profile‎), כך שכפתור "חזור" בטלפון ו-Back בשלט סוגרים אותו.
+  const [view, setView] = useState(() => {
+    try { return window.location.hash === "#profile" ? "profile" : "home"; } catch { return "home"; }
+  });
+  useEffect(() => {
+    const onPop = () => setView(window.location.hash === "#profile" ? "profile" : "home");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const openProfile = () => {
+    setUserMenuOpen(false);
+    if (window.location.hash !== "#profile") window.history.pushState(null, "", "#profile");
+    setView("profile");
+    try { window.scrollTo({ top: 0 }); } catch { /* ignore */ }
+  };
+  const closeProfile = () => {
+    if (window.location.hash === "#profile") {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    setView("home");
+  };
+  const pickCategory = (cat) => {
+    closeProfile();
+    setSearchTerm("");
+    setSelectedCategory(cat);
+    if (cat === "היסטוריה") refreshHistory();
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { window.scrollTo(0, 0); }
+  };
+
   // סגירת התפריט בלחיצה מחוץ לו
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -90,375 +147,176 @@ export default function HomePage({
   }, [userMenuOpen]);
 
   return (
-    <div style={{ minHeight: "100vh", direction: "rtl", fontFamily: "Arial, sans-serif", position: "relative", isolation: "isolate" }}>
-      <style>{SPIN}{AMBIENT_KEYFRAMES}</style>
-      {/* הזוהר יושב מאחורי הכל ומשתנה לפי הקטגוריה הנבחרת */}
-      <AmbientGlow seed={selectedCategory} />
+    <div className={wide ? "zv-wide" : "zv-narrow"}
+         style={{ minHeight: "100vh", direction: "rtl", position: "relative", isolation: "isolate",
+                  background: colors.bg, paddingRight: wide ? RAIL : 0 }}>
+      <style>{SPIN}{SIDE_MENU_CSS}{PROFILE_CSS}</style>
+      {/* האורורה של האפליקציה: אדום, סגול וכחול בראש המסך, נגללת עם הדף */}
+      <AuroraBackdrop />
       {/* פס עליון: ZOVEX חינמי, ומי שגבה כסף אינו אנחנו.
           למעלה ולא רק בכותרת התחתונה, כי הכותרת התחתונה יושבת מתחת
           לכל הקטלוג ורוב המבקרים לא מגיעים אליה אף פעם. מי ששילם
           למישהו על ZOVEX לא יחשוד בכך מעצמו — צריך שזה ייאמר לו. */}
-      {freeBar && (
+      {/* ── הסרגל העליון (topBar באפליקציה) ─────────────────────────────
+          הלוגו באדום, 24px, משקל 900, ריווח אותיות 7 וזוהר אדום סביבו.
+          לא דביק: באפליקציה הוא חלק מראש הרשימה ונגלל איתה. */}
+      <header style={{ position: "relative", zIndex: 40, display: "flex", alignItems: "center",
+                       justifyContent: "space-between", gap: 10,
+                       padding: tv ? "20px 32px 10px" : "14px 16px 8px" }}>
+        <h1 onClick={onLogoClick} className="zv-logo"
+            style={{ color: colors.primary, fontSize: tv ? 34 : 24, fontWeight: 900,
+                     letterSpacing: tv ? 10 : 7, margin: 0, cursor: "pointer", lineHeight: 1.2,
+                     textShadow: `0 0 14px ${colors.glowRed}` }}>ZOVEX</h1>
+
+        <div ref={userMenuRef} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {wide && (
+            <>
+              <button type="button" onClick={() => onOpenSearch()} className="zv-pill"
+                aria-label="חיפוש" style={pillStyle}>
+                <Search size={16} color={colors.textSecondary} />
+                <span>חיפוש</span>
+              </button>
+              <button type="button" onClick={openProfile} aria-label="פרופיל"
+                className="zv-avatar"
+                style={{ width: 36, height: 36, borderRadius: "50%", padding: 0, cursor: "pointer",
+                         border: `2px solid ${user ? colors.primary : colors.border}`,
+                         background: colors.surfaceElevated, color: colors.textSecondary,
+                         display: "flex", alignItems: "center", justifyContent: "center",
+                         overflow: "hidden", fontFamily: "inherit", fontSize: 11, fontWeight: 700 }}>
+                {user?.picture
+                  ? <img src={user.picture} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                         onError={e => e.target.style.display = "none"} />
+                  : "אורח"}
+              </button>
+            </>
+          )}
+          {searchTerm && (
+            <button onClick={() => setSearchTerm("")} style={{ ...pillStyle, maxWidth: 200 }}>
+              <Search size={14} color={colors.textMuted} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{searchTerm}</span>
+              <span style={{ color: colors.textMuted }}>×</span>
+            </button>
+          )}
+
+        </div>
+      </header>
+
+      {/* פס ההודעה: אותה הודעה כמו באפליקציה, ברצועה אדומה־כהה מתחת
+          ללוגו. נסגר לחודש. */}
+      {freeBar && view === "home" && (
         <div style={{
-          display: "flex", alignItems: "center", gap: 10,
-          // היה שטיפה אדומה על כל רוחב המסך — הדבר הראשון שהעין
-          // תופסת, לפני התוכן. אותה הודעה, בזכוכית של מערכת העיצוב.
-          padding: "8px 14px", fontSize: 12.5, lineHeight: 1.45,
-          color: colors.textSecondary, ...glass(20), border: "none",
-          borderBottom: "1px solid rgba(255,255,255,0.12)",
-          // AmbientGlow הוא position:fixed עם zIndex:0, וזה מספיק כדי
-          // לצייר אותו **מעל** תוכן רגיל. בלי המיקום כאן הפס היה בקוד,
-          // נמדד כ"גלוי", ולא נראה על המסך — נתפס רק בצילום מסך.
-          position: "relative", zIndex: 41,
+          position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: 12,
+          padding: "10px 16px", fontSize: 13, lineHeight: 1.55, color: colors.text,
+          background: "rgba(229,9,36,0.10)",
+          borderTop: "1px solid rgba(229,9,36,0.35)", borderBottom: "1px solid rgba(229,9,36,0.35)",
         }}>
           <span style={{ flex: 1 }}>
             {getLanguage() === "he" ? (
               <>
-                <strong style={{ color: colors.text }}>ZOVEX חינמי לגמרי</strong>
-                {" — אין מנוי ואין תשלום. מישהו גבה ממך כסף עליו? זה לא אנחנו, "}
-                <button onClick={() => setSupportOpen(true)} style={freeLinkStyle}>
-                  כתוב לנו
-                </button>
-                {"."}
+                <strong style={{ color: colors.primaryHi }}>ZOVEX חינמי לגמרי</strong>
+                {" — מישהו גבה ממך כסף על ZOVEX? זה לא אנחנו. "}
+                <button onClick={() => setSupportOpen(true)} style={freeLinkStyle}>כתוב לנו בתמיכה ›</button>
               </>
             ) : (
               <>
-                <strong style={{ color: "#fff" }}>ZOVEX is completely free</strong>
-                {" — no subscription, no payment. Someone charged you for it? That was not us, "}
-                <button onClick={() => setSupportOpen(true)} style={freeLinkStyle}>
-                  tell us
-                </button>
-                {"."}
+                <strong style={{ color: colors.primaryHi }}>ZOVEX is completely free</strong>
+                {" — someone charged you for it? That was not us. "}
+                <button onClick={() => setSupportOpen(true)} style={freeLinkStyle}>Tell support ›</button>
               </>
             )}
           </span>
-          <button onClick={closeFreeBar}
-            aria-label={getLanguage() === "he" ? "סגור" : "Close"}
-            style={{ background: "none", border: "none", color: "#ffb3b8",
-                     fontSize: 18, lineHeight: 1, cursor: "pointer",
-                     padding: "0 4px", flexShrink: 0 }}>×</button>
+          <button onClick={closeFreeBar} aria-label={getLanguage() === "he" ? "סגור" : "Close"}
+            style={{ background: "none", border: "none", color: colors.textSecondary, fontSize: 20,
+                     lineHeight: 1, cursor: "pointer", padding: "0 4px", flexShrink: 0 }}>×</button>
         </div>
       )}
 
-      {/* כותרת "זכוכית".
-          מה שהיה: כל הגוש היה דביק — הלוגו, הפרופיל, כרטיס ההורדה
-          ובורר הקטגוריות — כלומר בגלילה נשאר על המסך פס בגובה של
-          כמעט שליש מסך, שאינו קשור למה שקוראים.
-          מה שיש: רק השורה העליונה דביקה, והיא מתכווצת בגלילה —
-          הלוגו קטן, הריפוד מתהדק. כרטיס ההורדה והקטגוריות יצאו
-          מהכותרת וגוללים החוצה כמו כל תוכן אחר. */}
-      <header style={{
-        padding: scrolled ? "7px 14px 7px" : "14px 14px 10px",
-        position: "sticky", top: 0, zIndex: 40,
-        ...glass(30),
-        border: "none",
-        borderBottom: `1px solid ${scrolled ? "rgba(255,255,255,0.14)" : "transparent"}`,
-        boxShadow: scrolled
-          ? "inset 0 1px 0 rgba(255,255,255,0.14), 0 10px 30px -16px rgba(0,0,0,0.8)"
-          : "inset 0 1px 0 rgba(255,255,255,0.10)",
-        transition: "padding 220ms cubic-bezier(0.22,1,0.36,1), border-color 220ms ease, box-shadow 220ms ease",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h1
-            onClick={onLogoClick}
-            style={{ color: colors.primary, fontSize: scrolled ? 19 : 26, fontWeight: 900,
-                     letterSpacing: scrolled ? 2.5 : 4, margin: 0, flexShrink: 0, cursor: "pointer",
-                     transition: "font-size 220ms cubic-bezier(0.22,1,0.36,1), letter-spacing 220ms ease" }}>ZOVEX</h1>
-          {/* החיפוש ירד לסרגל התחתון (BottomNav), כמו באפליקציה: בטלפון
-              האגודל מגיע לתחתית המסך, ולא לראש הדף. כשיש חיפוש פעיל
-              מוצג כאן שבב שמזכיר מה מסונן ומאפשר לנקות. */}
-          {searchTerm ? (
-            <button onClick={() => setSearchTerm("")}
-              style={{ flex: 1, display: "flex", alignItems: "center", gap: 7, minWidth: 0,
-                       ...glass(20),
-                       padding: "8px 13px", borderRadius: radius.pill, cursor: "pointer",
-                       fontFamily: "inherit", color: colors.textSecondary, fontSize: 13 }}>
-              <Search size={14} color={colors.textMuted} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {searchTerm}
-              </span>
-              <span style={{ marginInlineStart: "auto", color: colors.textMuted }}>×</span>
-            </button>
-          ) : <div style={{ flex: 1 }} />}
-          {/* אזור משתמש */}
-          <div ref={userMenuRef} style={{ position: "relative", flexShrink: 0 }}>
-            {user ? (
-              <img
-                src={user.picture} alt={user.name}
-                style={{ width: 34, height: 34, borderRadius: "50%", border: "2px solid #e50914", cursor: "pointer", display: "block" }}
-                onClick={() => setUserMenuOpen(o => !o)}
-                title={user.name}
-                onError={e => e.target.style.display = "none"}
-              />
-            ) : (
-              <div
-                onClick={() => setUserMenuOpen(o => !o)}
-                title="אורח"
-                style={{
-                  width: 34, height: 34, borderRadius: "50%",
-                  background: "#1a1a1a", border: "2px solid #333",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 11, fontWeight: 700, color: "#ccc", cursor: "pointer"
-                }}
-              >
-                אורח
-              </div>
-            )}
-
-            {userMenuOpen && (
-              <div style={{
-                position: "absolute", top: 42, left: 0, background: "#1a1a1a",
-                borderRadius: 12, boxShadow: "0 6px 24px rgba(0,0,0,.5)",
-                border: "1px solid #333", minWidth: 170, overflow: "hidden", zIndex: 50
-              }}>
-                {!user && (
-                  <div
-                    onClick={() => { setUserMenuOpen(false); loginWithGoogle(); }}
-                    style={{ ...menuItemStyle, fontWeight: 800 }}
-                    onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                    onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                  >
-                    🔑 {getLanguage() === "he" ? "התחבר עם Google" : "Sign in with Google"}
-                  </div>
-                )}
-                {user && (
-                  <>
-                    <div style={{ padding: "10px 14px", borderBottom: "1px solid #2a2a2a" }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</div>
-                      <div style={{ fontSize: 11, color: "#888", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.email}</div>
-                    </div>
-                    <div
-                      onClick={() => { setSelectedCategory("היסטוריה"); setUserMenuOpen(false); refreshHistory(); }}
-                      style={menuItemStyle}
-                      onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                      onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                    >
-                      📋 {getLanguage() === "he" ? "היסטוריית צפייה" : "Watch history"}
-                    </div>
-                    <div
-                      onClick={() => { setSelectedCategory("מועדפים"); setUserMenuOpen(false); }}
-                      style={menuItemStyle}
-                      onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                      onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                    >
-                      ❤️ {t("common.favorites")}
-                    </div>
-                  </>
-                )}
-                {/* הגדרות בתוך תפריט הפרופיל — שם מחפשים אותן. */}
-                <div
-                  onClick={() => setLanguage(getLanguage() === "he" ? "en" : "he")}
-                  style={{ ...menuItemStyle, borderTop: "1px solid #2a2a2a" }}
-                  onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                >
-                  ⚙️ {t("common.language")}: {getLanguage() === "he" ? "עברית → English" : "English → עברית"}
-                </div>
-                {/* אותה הודעה שבכותרת התחתונה, גם כאן — כי הכותרת
-                    התחתונה יושבת מתחת לכל הקטלוג, ומי שגולל בין אלפי
-                    כרטיסים לא בהכרח מגיע אליה אי פעם. תפריט הפרופיל הוא
-                    המקום שאליו הולכים כששואלים "מי עומד מאחורי זה",
-                    וזו בדיוק השאלה של מי ששילם. מקביל ל"הגדרות → אודות"
-                    באפליקציה. */}
-                <div
-                  onClick={() => { setUserMenuOpen(false); setSupportOpen(true); }}
-                  style={{ ...menuItemStyle, borderTop: "1px solid #2a2a2a",
-                           lineHeight: 1.5 }}
-                  onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                >
-                  {getLanguage() === "he" ? (
-                    <>🎁 <strong>חינמי לגמרי</strong>
-                      <div style={{ fontSize: 11, color: "#888", marginTop: 2 }}>
-                        מישהו גבה ממך כסף? כתוב לנו
-                      </div>
-                    </>
-                  ) : (
-                    <>🎁 <strong>Completely free</strong>
-                      <div style={{ fontSize: 11, color: "#888", marginTop: 2 }}>
-                        Someone charged you? Tell us
-                      </div>
-                    </>
-                  )}
-                </div>
-                <a
-                  href={`${import.meta.env.BASE_URL}privacy/`}
-                  style={{ ...menuItemStyle, display: "block", textDecoration: "none", borderTop: "1px solid #2a2a2a" }}
-                  onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                >
-                  🔒 {getLanguage() === "he" ? "מדיניות פרטיות" : "Privacy policy"}
-                </a>
-                <a
-                  href={`${import.meta.env.BASE_URL}legal/`}
-                  style={{ ...menuItemStyle, display: "block", textDecoration: "none" }}
-                  onMouseEnter={e => e.currentTarget.style.background = "#262626"}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                >
-                  📄 {getLanguage() === "he" ? "מידע ותנאים" : "Info & terms"}
-                </a>
-                <div
-                  onClick={() => { setUserMenuOpen(false); onLogout(); }}
-                  style={{ padding: "11px 14px", fontSize: 13, color: "#e50914", cursor: "pointer", fontWeight: 700, borderTop: user ? "1px solid #2a2a2a" : "none" }}
-                  onMouseEnter={e => e.currentTarget.style.background = "rgba(229,9,20,0.12)"}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                >
-                  {user ? "🚪 יציאה מהחשבון" : "🚪 יציאה ממצב אורח"}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* מחוץ לכותרת: אלה גוללים החוצה ואינם תופסים מקום קבוע במסך. */}
-      <div style={{ padding: "11px 14px 0" }}>
-        {/* כפתור אחד, ובכוונה. זו **אותה אפליקציה** לטלפון ולטלוויזיה — ה-APK
-            מזהה לבד על מה הוא רץ (Platform.isTV, ו-isTelevision() בצד
-            הנייטיב) ומחליף מסכים ופקדים בהתאם. שני כפתורים היו מטעים:
-            ה-release בשם Tv הוא ערוץ **בדיקות**, לא "גרסה לטלוויזיה".
-
-            התג latest מפורש בכתובת, ולא /releases/latest/ — גיטהאב מחשב
-            "latest" לפי תאריך הפרסום ולא לפי שם התג, ולכן כל שחרור חדש
-            חוטף את הקישור. זה בדיוק מה שקרה בעבר: שחרור בדיקה בשם Tv הפך
-            לחדש יותר וכפתור ההורדה החזיר 404. */}
-        <a
-          href={`${import.meta.env.BASE_URL}app/`}
-          style={{
-            // היה כרטיס אדום גדול שתפס את כל האזור שמעל הקיפול, לפני
-            // שהמשתמש ראה תוכן אחד. אותו מידע, שורה אחת, בזכוכית.
-            display: "flex", alignItems: "center", gap: 10,
-            padding: "9px 12px", marginBottom: 10, borderRadius: radius.card,
-            ...glass(22), ...lift,
-            boxShadow: `${glass(22).boxShadow}, ${depth(1).boxShadow}`,
-            textDecoration: "none",
-          }}
-        >
-          <span style={{
-            width: 28, height: 28, borderRadius: radius.sm, flexShrink: 0,
-            background: colors.focusTint,
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>
-            <Download size={15} color={colors.primaryHi} />
-          </span>
-          <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-            <span style={{ fontSize: 13, fontWeight: 800, color: colors.text }}>
-              {t("home.downloadApp")}
-            </span>
-            <span style={{ fontSize: 11, color: colors.textMuted }}>
-              {t("home.downloadAppSub")}
-            </span>
-          </span>
-        </a>
-        <div style={{ paddingBottom: 11 }}>
-          <button
-            onClick={() => setShowCatModal(true)}
-            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", ...glass(22), borderRadius: radius.card, padding: "11px 14px", cursor: "pointer", fontFamily: "inherit" }}
-          >
-            <span style={{ fontSize: 14, fontWeight: 800, color: "#fff", display: "flex", alignItems: "center", gap: 6 }}>
-              {selectedCategory === "שידורים חיים" && <Eye size={14} color="#e50914" />}
-              קטגוריות: {selectedCategory}
-            </span>
-            <ChevronDown size={20} color="#e50914" />
+      {view === "profile" ? (
+        <ProfilePage
+          user={user}
+          historyCount={(history || []).length}
+          onPick={pickCategory}
+          onSupport={() => setSupportOpen(true)}
+          loginWithGoogle={loginWithGoogle}
+          onLogout={() => { closeProfile(); onLogout(); }}
+          onClose={() => pickCategory("הכל")}
+        />
+      ) : (<>
+      {/* ── שורת הקטגוריות (catsRow באפליקציה) ────────────────────────────
+          צמודה לימין: צ'יפ אדום של הקטגוריה הנבחרת עם ✕, ואחריו כפתור
+          הזכוכית "≡ קטגוריות". בפריסה רחבה הכפתור יורד, כי תפריט הצד
+          מחליף אותו. כפתור ההורדה של האפליקציה הוא תוספת של האתר. */}
+      <div style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center",
+                    gap: 8, padding: tv ? "12px 32px 8px" : "10px 14px 6px", flexWrap: "wrap" }}>
+        {selectedCategory !== "הכל" && selectedCategory !== "מועדפים" && (
+          <button onClick={() => pickCategory("הכל")} className="zv-chip-on"
+            style={{ background: "rgba(229,9,36,0.18)", border: `1px solid ${colors.primary}`,
+                     borderRadius: 20, padding: "6px 12px", color: colors.primary, fontSize: 13,
+                     fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+            ✕&nbsp; {catName(selectedCategory)}
           </button>
-        </div>
+        )}
+        {!wide && (
+          <button onClick={() => setShowCatModal(true)} style={{ ...pillStyle, padding: "9px 18px", fontSize: 14 }}>
+            ≡&nbsp; קטגוריות
+          </button>
+        )}
+        <a href={`${import.meta.env.BASE_URL}app/`} style={{ ...pillStyle, marginInlineStart: "auto",
+             textDecoration: "none", color: colors.textSecondary, fontSize: 13 }}>
+          <Download size={15} color={colors.primaryHi} />
+          <span>{getLanguage() === "he" ? "לאפליקציה" : "Get the app"}</span>
+        </a>
       </div>
 
-      {/* תפריט קטגוריות במסך מלא — נפתח מהכפתור למעלה */}
+      {/* ── בורר הקטגוריות (catOverlay באפליקציה) ───────────────────────
+          שחור 88%, רשימה ממורכזת: 22px ב-45% שקיפות, והנבחרת 26px לבנה
+          ומודגשת. כפתור ✕ לבן עגול בתחתית. לרשימה יש ריפוד תחתון של 140,
+          כדי שהכפתור לעולם לא יכסה את הפריט האחרון. */}
       {showCatModal && (
-        /* ── בורר הקטגוריות ───────────────────────────────────────────
-           מה שהיה: רשימת טקסט ממורכז על שחור 92%, וכפתור X לבן
-           ‎position: fixed‎ בתחתית המסך שריחף מעל הרשימה וכיסה את
-           הפריט האחרון — "היסטוריה". הפריט פשוט לא היה לחיץ.
-
-           מה שיש: גיליון זכוכית, סגירה בפינה (לעולם לא מעל התוכן),
-           ושורות גלולה עם סמל. הנבחרת נושאת מדרג ורוד→סגול→תכלת —
-           זה הצבע החזק היחיד כאן, והוא על **פריט אחד בלבד**. זה מה
-           שמאפשר לו להיות עז בלי שהמסך ייראה כבד. */
-        <div
-          onClick={() => setShowCatModal(false)}
-          style={{ // 1100 ולא 300: סרגל הניווט הצף יושב על 999, והוא
-                   // כיסה את שתי השורות האחרונות בגיליון. זו בדיוק
-                   // אותה תקלה של כפתור ה-X, בלבוש אחר — ולכן הבדיקה
-                   // עוברת על **כל** הפריטים ולא על אחד.
-                   position: "fixed", inset: 0, zIndex: 1100,
-                   background: "rgba(6,9,14,0.6)",
-                   backdropFilter: "blur(28px) saturate(170%)",
-                   WebkitBackdropFilter: "blur(28px) saturate(170%)",
-                   display: "flex", alignItems: "center",
-                   justifyContent: "center", padding: 16 }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ ...glass("chrome"), width: "100%", maxWidth: 440,
-                     borderRadius: 28, padding: "16px 14px 18px",
-                     maxHeight: "86vh", display: "flex", flexDirection: "column",
-                     boxShadow: `${glass("chrome").boxShadow}, ${depth(3).boxShadow}` }}
-          >
-            <div style={{ display: "flex", alignItems: "center",
-                          justifyContent: "space-between", marginBottom: 14 }}>
-              <button
-                onClick={() => setShowCatModal(false)}
-                aria-label="סגור"
-                style={{ ...glass("chip"), borderRadius: "50%", width: 38, height: 38,
-                         display: "flex", alignItems: "center", justifyContent: "center",
-                         cursor: "pointer", color: colors.text, flexShrink: 0 }}
-              >
-                <X size={18} />
-              </button>
-              <div style={{ fontSize: 19, fontWeight: 800, color: colors.text,
-                            letterSpacing: "-0.01em" }}>
-                {catName(selectedCategory)}
-              </div>
-              <span style={{ width: 38, flexShrink: 0 }} />
-            </div>
-
-            <div style={{ overflowY: "auto", display: "flex", flexDirection: "column",
-                          gap: 8, paddingBottom: 2 }}>
-              {allCategories.map(cat => {
-                const isActive = cat === selectedCategory;
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => { setSelectedCategory(cat);
-                                     if (cat === "היסטוריה") refreshHistory();
-                                     setShowCatModal(false); }}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 11,
-                      width: "100%", padding: "13px 16px", cursor: "pointer",
-                      fontFamily: "inherit", textAlign: "start",
-                      borderRadius: radius.pill, border: "none",
-                      fontSize: 15.5, fontWeight: isActive ? 800 : 600,
-                      color: isActive ? "#fff" : colors.textSecondary,
-                      background: isActive
-                        ? "linear-gradient(95deg, #FF4FB8 0%, #7E5BFF 52%, #2FB6FF 100%)"
-                        : glass("panel").background,
-                      backdropFilter: isActive ? "none" : glass("panel").backdropFilter,
-                      WebkitBackdropFilter: isActive ? "none" : glass("panel").backdropFilter,
-                      boxShadow: isActive
-                        ? "inset 0 1px 0 rgba(255,255,255,0.35), 0 8px 22px -10px rgba(126,91,255,0.75)"
-                        : glass("panel").boxShadow,
-                      transition: "transform 110ms ease-out",
-                    }}
-                  >
-                    <span style={{ fontSize: 19, lineHeight: 1, flexShrink: 0 }}>
-                      {CAT_ICON[cat] || "🎞️"}
+        <div onClick={() => setShowCatModal(false)} className="zv-catov"
+          style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(0,0,0,0.88)",
+                   animation: "zvFadeIn 200ms ease" }}>
+          <div onClick={(e) => e.stopPropagation()}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 112, overflowY: "auto",
+                     display: "flex", flexDirection: "column", alignItems: "center", padding: "60px 0 16px",
+                     // הרשימה נגמרת מעל כפתור ה-✕, ולא רק "מרופדת" מתחתיו: ריפוד
+                     // עוזר רק בגלילה עד הסוף, ובטלפון רגיל הפריט האחרון ישב
+                     // מתחת לכפתור כבר בפתיחה.
+                     WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 28px), transparent)",
+                     maskImage: "linear-gradient(to bottom, #000 calc(100% - 28px), transparent)" }}>
+            {allCategories.map(cat => {
+              const on = cat === selectedCategory;
+              return (
+                <button key={cat} onClick={() => { pickCategory(cat); setShowCatModal(false); }}
+                  style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+                           padding: "14px 40px", width: "100%", textAlign: "center",
+                           color: on ? "#fff" : "rgba(255,255,255,0.45)",
+                           fontSize: on ? 26 : 22, fontWeight: on ? 800 : 400 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+                    <span style={{ color: on ? colors.primaryHi : "rgba(255,255,255,0.38)", display: "flex",
+                                   filter: on ? "drop-shadow(0 0 6px rgba(255,51,72,0.55))" : "none" }}>
+                      <ZvIcon name={categoryIconName(cat)} size={on ? 26 : 22} />
                     </span>
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis",
-                                   whiteSpace: "nowrap" }}>{catName(cat)}</span>
-                  </button>
-                );
-              })}
-            </div>
+                    {catName(cat)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
+          <button onClick={() => setShowCatModal(false)} aria-label="סגור"
+            style={{ position: "absolute", bottom: 40, left: "50%", transform: "translateX(-50%)",
+                     width: 58, height: 58, borderRadius: 29, background: "#fff", border: "none",
+                     color: "#000", fontSize: 22, fontWeight: 700, cursor: "pointer",
+                     display: "flex", alignItems: "center", justifyContent: "center",
+                     boxShadow: "0 10px 30px rgba(0,0,0,0.6)" }}>✕</button>
         </div>
       )}
-      <main style={{ padding: "8px 0 100px", position: "relative", zIndex: 1 }}>
-        {/* "עלה עכשיו" שייך למסך הבית בלבד. בתוך קטגוריה או בחיפוש הוא מציג
-            פריט שאינו קשור למה שביקשת, וגוזל את החלק העליון של המסך בדיוק
-            כשמחפשים משהו מסוים. */}
+      <main style={{ padding: tv ? "4px 18px 60px" : "4px 0 30px", position: "relative", zIndex: 1 }}>
+        {/* הבאנר הראשי, כמו באפליקציה: רק במסך הבית ולא בתוך קטגוריה או
+            חיפוש. */}
         {selectedCategory === "הכל" && !searchTerm && (
-          <RecentlyAddedBanner movies={movies} seriesMap={seriesMap} handleItemClick={handleItemClick} />
+          <HeroBanner movies={movies} seriesMap={seriesMap} isDesktop={isDesktop || tv}
+            onInfo={handleItemClick} onPlay={onHeroPlay || handleItemClick} />
         )}
         <NetflixRows
           movies={movies}
@@ -476,35 +334,7 @@ export default function HomePage({
           favIds={favIds}
         />
       </main>
-      {/* Telegram bubble — bottom מוגבה כדי לא להיחסם ע"י באנר הפרסומת הקבוע בתחתית */}
-      {!supportOpen && (
-      <div style={{ position: "fixed", bottom: 104, left: 14, zIndex: 1000, display: "flex", alignItems: "flex-end", gap: 8 }}>
-        {/* פותח צ'אט באתר ולא את טלגרם. בטלגרם אין דרך לדעת מי כתב — אין
-            אימייל ואין חשבון — ולכן אי אפשר לחסום מי שכותב דברים פוגעניים.
-            בצ'אט כל הודעה נושאת את האימייל של השולח. */}
-        <button
-          onClick={() => setSupportOpen(true)}
-          style={{
-            // §12: "put color on a solid layer, not the translucent
-            // foreground". הכפתור עצמו זכוכית, והצבע יושב על עיגול
-            // אטום קטן בתוכו — כך הוא נקרא בלי לצעוק על כל המסך.
-            ...glass("panel"), height: 42, padding: "0 15px 0 7px",
-            borderRadius: radius.pill, display: "flex", alignItems: "center",
-            justifyContent: "center", gap: 8, color: colors.text,
-            cursor: "pointer", fontFamily: "inherit", flexShrink: 0,
-            whiteSpace: "nowrap", ...lift,
-          }}>
-          {/* העיגול האטום הוא הנושא את הצבע; הזכוכית נשארת נקייה. */}
-          <span style={{ width: 28, height: 28, borderRadius: "50%",
-                         background: colors.primary, display: "flex",
-                         alignItems: "center", justifyContent: "center",
-                         flexShrink: 0 }}>
-            <Send size={14} fill="white" color="white" />
-          </span>
-          <span style={{ fontSize: 12.5, fontWeight: 700 }}>תמיכה</span>
-        </button>
-      </div>
-      )}
+      </>)}
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} user={user} loginWithGoogle={loginWithGoogle} />
 
       {/* כותרת תחתונה. דפי המידע היו קיימים רק באפליקציה, ולאתר לא היה
@@ -569,18 +399,35 @@ export default function HomePage({
         </div>
       </footer>
 
-      {/* סרגל הניווט התחתון, כמו באפליקציה. החיפוש חי כאן עכשיו. */}
-      {!supportOpen && <BottomNav
-        active={selectedCategory === "מועדפים" ? "fav" : "home"}
+      {/* טלפון: הסרגל התחתון של האפליקציה. טלוויזיה ומחשב: תפריט הצד. */}
+      {!wide && !supportOpen && <BottomNav
+        active={view === "profile" ? "user" : selectedCategory === "מועדפים" ? "fav" : "home"}
         user={user}
         onSearch={() => onOpenSearch()}
-        onHome={() => { setSearchTerm(""); setSelectedCategory("הכל");
-                        window.scrollTo({ top: 0, behavior: "smooth" }); }}
-        onFavorites={() => setSelectedCategory("מועדפים")}
-        onUser={() => { setUserMenuOpen(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onHome={() => pickCategory("הכל")}
+        onFavorites={() => pickCategory("מועדפים")}
+        onUser={openProfile}
+        onSupport={() => setSupportOpen(true)}
       />}
-      {/* מרווח שלא יסתיר את סוף התוכן מאחורי הסרגל הצף */}
-      <div style={{ height: 92 }} />
+      {!wide && <div style={{ height: 84 }} />}
+      {wide && (
+        <SideMenu
+          categories={allCategories}
+          current={view === "profile" ? null : selectedCategory}
+          catName={catName}
+          onPick={pickCategory}
+          actions={[
+            { key: "search", label: "חיפוש", glyph: <ZvIcon name="search" />, onClick: () => onOpenSearch() },
+            { key: "support", label: "תמיכה", glyph: <ZvIcon name="support" />, active: supportOpen,
+              onClick: () => setSupportOpen(true) },
+            { key: "user", label: user ? "פרופיל" : "פרופיל והתחברות", active: view === "profile",
+              glyph: user?.picture
+                ? <img src={user.picture} alt="" style={{ width: 26, height: 26, borderRadius: 13 }} />
+                : <ZvIcon name="user" />,
+              onClick: openProfile },
+          ]}
+        />
+      )}
     </div>
   );
 }

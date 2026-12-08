@@ -97,3 +97,14 @@ export function nextInDirection(rects, currentIndex, dir) {
 export const KEY_TO_DIR = {
   ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up", ArrowDown: "down",
 };
+
+// פריסה רחבה: טלוויזיה, או מחשב עם עכבר ומסך רחב. שם יש תפריט צד ואין
+// סרגל תחתון (ראה HomePage).
+export function isWideLayout(win = typeof window !== "undefined" ? window : null) {
+  if (!win) return false;
+  try {
+    if (detectTvFromWindow(win)) return true;
+    return win.innerWidth >= 1100 &&
+           win.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  } catch { return false; }
+}

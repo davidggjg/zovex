@@ -26,12 +26,11 @@ const pg = await ctx.newPage();
 await pg.goto(`http://127.0.0.1:8850${BASE}`, { waitUntil: 'domcontentloaded' });
 await pg.getByText('דלג', { exact: false }).first().click({ timeout: 15000 }).catch(()=>{});
 await pg.waitForTimeout(3500);
-await pg.getByText('קטגוריות:', { exact: false }).first().click({ timeout: 10000 });
+await pg.getByText('קטגוריות', { exact: false }).first().click({ timeout: 10000 });
 await pg.waitForTimeout(900);
 // כל פריט ברשימה: האם הוא גלוי ולא מכוסה?
 const r = await pg.evaluate(() => {
-  const sheet = [...document.querySelectorAll('div')].find(d =>
-    d.style.maxHeight === '86vh');
+  const sheet = document.querySelector('.zv-catov > div');
   if (!sheet) return { sheet: false };
   const items = [...sheet.querySelectorAll('button')].filter(b => b.innerText.trim());
   // גבולות אזור הגלילה בתוך הגיליון. פריט שנגלל מחוץ לו אינו

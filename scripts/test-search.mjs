@@ -58,9 +58,9 @@ await pg.waitForTimeout(3000);
 // שהוא גם מה שקורא מסך מקריא.
 await pg.locator('[aria-label="חיפוש"]').first().click({ timeout: 10000 });
 await pg.waitForTimeout(400);
-check('נפתחה תיבת חיפוש', await pg.locator('input[placeholder*="חפש"]').count() > 0);
+check('נפתחה תיבת חיפוש', await pg.locator('input[aria-label="חיפוש"]').count() > 0);
 
-await pg.locator('input[placeholder*="חפש"]').first().fill('ספורט');
+await pg.locator('input[aria-label="חיפוש"]').first().fill('ספורט');
 await pg.waitForTimeout(1200);
 
 const txt = await pg.$eval('body', e => e.innerText);
@@ -72,18 +72,18 @@ check('מה שלא תואם אינו מופיע', !txt.includes('משהו אחר
 check('מוצגת ספירת תוצאות', /\d+ תוצאות/.test(txt));
 
 // מסנן שנה: בחירת שנה שאין בה את התוצאה מסננת אותה החוצה.
-const hasYearChip = await pg.getByText('כל השנים', { exact: true }).count();
+const hasYearChip = await pg.getByText('2020+', { exact: false }).count();
 check('יש מסנן שנים', hasYearChip > 0);
 
 // זהו דף נפרד: הכתובת משתנה, ויש דרך לחזור.
 check('הכתובת היא של דף חיפוש', pg.url().includes('/search'), pg.url());
-const backBtn = await pg.locator('[aria-label="חזרה"]').count();
+const backBtn = await pg.locator('[aria-label="סגור"]').count();
 check('יש כפתור חזרה', backBtn > 0);
 
 // לחיצה על תוצאה חייבת להוביל לפריט. רגרסיה אמיתית: הלחיצה דחתה את
 // הפתיחה עד "המשך לצפייה", אבל החלון הזה לא צויר בדף החיפוש — הלחיצה
 // לא עשתה כלום, והמשתמש נאלץ לחזור לדף הבית.
-await pg.locator('input[placeholder*="חפש"]').first().fill('משהו');
+await pg.locator('input[aria-label="חיפוש"]').first().fill('משהו');
 await pg.waitForTimeout(900);
 await pg.getByText('משהו אחר לגמרי', { exact: false }).first().click({ timeout: 5000 });
 await pg.waitForTimeout(500);

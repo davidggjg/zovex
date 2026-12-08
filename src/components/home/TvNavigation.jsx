@@ -94,6 +94,12 @@ export default function TvNavigation() {
       if (next === -1) return;        // אין לאן — נותנים לדפדפן לגלול
       e.preventDefault();
       all[next].focus({ preventScroll: true });
+      // תפריט הצד קבוע במסך: גלילת הדף אליו רק הקפיצה את התוכן מאחוריו.
+      // בתוכו גוללים רק את הרשימה שלו, ורק כמה שצריך.
+      if (all[next].closest(".zv-side")) {
+        all[next].scrollIntoView({ block: "nearest", inline: "nearest" });
+        return;
+      }
       all[next].scrollIntoView({ block: "center", inline: "center",
                                  behavior: "smooth" });
     };

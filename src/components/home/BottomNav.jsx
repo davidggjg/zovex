@@ -1,73 +1,68 @@
 import { Home, Search, Heart, User as UserIcon } from "lucide-react";
-import { colors, radius, glassFloating } from "@/theme/tokens";
+import { colors } from "@/theme/tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// סרגל ניווט תחתון, כמו באפליקציה.
+// הסרגל התחתון: העתק של bottomNav מהאפליקציה (HomeScreen.js).
 //
-// המפרט נלקח מ-zovex-android/src/screens/HomeScreen.js (bottomNav):
-// קפסולת זכוכית צפה, לא רצועה מוצמדת לתחתית — ‎left/right: 14‎,
-// ‎bottom: 56‎, רדיוס 34, ריפוד 6, גבול דק בצבע glassBorder.
+// רצועה על כל רוחב התחתית, לא קפסולה צפה: ‎rgba(10,11,16,0.98)‎ עם קו אור
+// דק למעלה (topLight). חמישה פריטים, מימין לשמאל: בית, חיפוש, מועדפים,
+// פרופיל, תמיכה. כל פריט הוא אייקון 24 ותווית 10 מתחתיו. הפעיל מקבל
+// רקע focusTint ברדיוס 16, אייקון ב-primaryHi ותווית לבנה ומודגשת.
 //
-// למה החיפוש ירד לכאן: בראש הדף הוא תפס שורה שלמה לצד הלוגו, בזמן
-// שבטלפון האגודל מגיע לתחתית המסך. באפליקציה הוא ממילא שם, וזה חלק
-// ממה שגרם לה להרגיש נכון יותר.
+// התמיכה עברה לכאן מהבועה הצפה, כמו באפליקציה: שם הבועה ישבה על פוסטרים
+// ועל תגי LIVE והסתירה אותם.
 //
-// החיפוש אינו עובר למסך אחר: הוא נפתח כשכבה מעל, מתמקד מיד, ומשתמש
-// באותו ‎searchTerm‎ שכבר קיים — כך ששום דבר במורד הזרם לא משתנה.
+// בטלוויזיה ובמסך מחשב רחב אין סרגל תחתון. שם יש SideMenu.
 // ─────────────────────────────────────────────────────────────────────────────
-// אייקונים בלבד, בלי תוויות. התוויות הכריחו כל פריט להיות רחב כמו
-// המילה שבו ("שידורים חיים"), והסרגל נמתח. אייקון מרובע נותן פריטים
-// שווים וצרים, וזה מה שמחזיק את הקפסולה קטנה גם במסך רחב.
-const ITEM = {
-  display: "flex", alignItems: "center", justifyContent: "center",
-  width: 46, height: 46, flexShrink: 0,
-  borderRadius: 16, background: "none", border: "none",
-  cursor: "pointer", fontFamily: "inherit", color: colors.textMuted,
-  // §1: המשוב הוא על הלחיצה עצמה ולא על השחרור.
-  transition: "transform 100ms ease-out, background 180ms ease",
-};
+const Bubble = ({ color }) => (
+  <span style={{ fontSize: 20, lineHeight: "24px", height: 24, display: "block", color }}>💬</span>
+);
 
-export default function BottomNav({ active, onHome, onSearch, onFavorites, onUser, user }) {
-
-  const item = (key, Icon, label, onClick) => {
+export default function BottomNav({ active, onHome, onSearch, onFavorites, onUser, onSupport, user }) {
+  const item = (key, label, onClick, icon) => {
     const on = active === key;
     return (
-      <button onClick={onClick} aria-label={label} title={label}
-        style={{ ...ITEM,
-                 // הפריט הפעיל מסומן ברקע רך ולא בצבע מותג: הצבע
-                 // החזק נשאר לתגים, והסרגל נשאר שקט.
-                 background: on ? "rgba(255,255,255,0.12)" : "none" }}>
-        <Icon size={21} color={on ? "#fff" : colors.textSecondary}
-              strokeWidth={on ? 2.3 : 1.9} />
+      <button key={key} type="button" onClick={onClick} aria-label={label}
+        aria-current={on ? "page" : undefined}
+        className="zv-bnav__item" data-on={on ? "1" : undefined}
+        style={{
+          flex: 1, display: "flex", flexDirection: "column", alignItems: "center",
+          justifyContent: "center", padding: "7px 0", margin: "0 2px", borderRadius: 16,
+          background: on ? colors.focusTint : "none", border: "none", cursor: "pointer",
+          fontFamily: "inherit", minWidth: 0,
+          transition: "background-color 180ms ease, transform 100ms ease-out",
+        }}>
+        {icon(on)}
+        <span style={{ marginTop: 3, fontSize: 10, lineHeight: "13px",
+                       fontWeight: on ? 800 : 600,
+                       color: on ? colors.text : colors.textMuted }}>{label}</span>
       </button>
     );
   };
+  const ic = (Icon, fill) => (on) => (
+    <Icon size={24} color={on ? colors.primaryHi : colors.textMuted}
+          fill={on && fill ? colors.primaryHi : "none"} strokeWidth={on ? 2.2 : 1.8} />
+  );
 
   return (
-    <>
-      {/* החיפוש הוא דף משלו (SearchPage), ולא שכבה מעל דף הבית:
-          שם יש מסננים, ספירת תוצאות, וכפתור "חזור" של הדפדפן שעובד. */}
-      <nav style={{
-        // רוחב מוגבל וממורכז. ‎left/right: 14‎ לבדם מתחו את הקפסולה
-        // על כל רוחב המסך במחשב, וארבעה פריטים נפרשו מקצה לקצה —
-        // באפליקציה זה נראה נכון כי מסך טלפון רחב 400 נקודות.
-        position: "fixed", left: 0, right: 0, bottom: 18, zIndex: 999,
-        marginInline: "auto", width: "max-content", maxWidth: "calc(100% - 28px)",
-        display: "flex", alignItems: "center", gap: 2,
-        // זכוכית אמיתית ולא משטח כהה: רקע שקוף, טשטוש חזק ורוויה
-        // מוגברת, כך שהתוכן שעובר מתחת באמת נראה דרכו.
-        ...glassFloating(34, 3),
-        borderRadius: 999, padding: 5,
-      }}>
-        {item("home", Home, "בית", onHome)}
-        {item("search", Search, "חיפוש", onSearch)}
-        {item("fav", Heart, "מועדפים", onFavorites)}
-        <button onClick={onUser} aria-label="שלי" title="שלי" style={ITEM}>
-          {user?.picture
-            ? <img src={user.picture} alt="" style={{ width: 24, height: 24, borderRadius: "50%" }} />
-            : <UserIcon size={21} color={colors.textSecondary} strokeWidth={1.9} />}
-        </button>
-      </nav>
-    </>
+    <nav aria-label="ניווט" style={{
+      position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 999,
+      background: "rgba(10,11,16,0.98)",
+      borderTop: "1px solid rgba(255,255,255,0.09)",
+      paddingBottom: "env(safe-area-inset-bottom, 0px)",
+    }}>
+      {/* פריסה ב-RTL: הילד הראשון הוא הימני. באפליקציה הסדר בקוד הפוך
+          כי המנוע שם נעול על LTR; כאן הדפדפן עושה את זה לבד. */}
+      <div dir="rtl" style={{ display: "flex", alignItems: "center",
+                              padding: "8px 6px 10px", maxWidth: 640, margin: "0 auto" }}>
+        {item("home", "בית", onHome, ic(Home, true))}
+        {item("search", "חיפוש", onSearch, ic(Search, false))}
+        {item("fav", "מועדפים", onFavorites, ic(Heart, true))}
+        {item("user", "פרופיל", onUser, (on) => user?.picture
+          ? <img src={user.picture} alt="" style={{ width: 24, height: 24, borderRadius: 12, display: "block" }} />
+          : ic(UserIcon, false)(on))}
+        {item("support", "תמיכה", onSupport, (on) => <Bubble color={on ? colors.primaryHi : undefined} />)}
+      </div>
+    </nav>
   );
 }

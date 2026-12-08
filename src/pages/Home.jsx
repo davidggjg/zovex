@@ -17,6 +17,8 @@ import { useSlugRouting } from "@/components/home/useSlugRouting";
 import { usePlayback } from "@/components/home/usePlayback";
 import { useMovieLibrary } from "@/components/home/useMovieLibrary";
 import SearchPage from "@/components/home/SearchPage";
+import BottomNav from "@/components/home/BottomNav";
+import { isWideLayout } from "@/theme/tvMode";
 import { useCategories } from "@/components/home/useCategories";
 import { useIsDesktop } from "@/components/home/useIsDesktop";
 import { ls, lsSet, lsDel, lsJson, SPIN } from "@/components/home/helpers";
@@ -275,6 +277,14 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
     setPendingAction(() => action); setShowDonation(true);
   };
 
+  // "▶ צפה" בבאנר הראשי: סרט מתחיל לנגן מיד, כמו onPlay באפליקציה.
+  // סדרה נפתחת בדף שלה, כי אין "פרק" אחד שנכון לנגן ממנה.
+  const handleHeroPlay = (item, isSer) => {
+    if (isSer || item.is_live) return handleItemClick(item, isSer);
+    setPendingAction(() => () => playItem(item));
+    setShowDonation(true);
+  };
+
   const onLogoClick = () => {
     setSelectedMovie(null);
     setSelectedSeries(null);
@@ -318,6 +328,15 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
         handleItemClick={handleItemClick}
         onClose={() => navigate(-1)}
       />
+      {/* באפליקציה הסרגל התחתון נשאר גם במסך החיפוש */}
+      {!isWideLayout() && (
+        <BottomNav active="search" user={user}
+          onSearch={() => {}}
+          onHome={() => { setSearchTerm(""); setSelectedCategory("הכל"); navigate("/"); }}
+          onFavorites={() => { setSelectedCategory("מועדפים"); navigate("/"); }}
+          onUser={() => navigate("/")}
+          onSupport={() => navigate("/")} />
+      )}
       {/* חלון "המשך" חייב להיות מצויר גם כאן: handleItemClick דוחה את
           הפתיחה עד הלחיצה עליו, והוא הוגדר רק אחרי ההחזרה המוקדמת הזו —
           כך שלחיצה על תוצאת חיפוש לא עשתה כלום. */}
@@ -528,6 +547,7 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
         favIds={favIds}
         isDesktop={isDesktop}
         handleItemClick={handleItemClick}
+        onHeroPlay={handleHeroPlay}
         handleContinueWatchingClick={handleContinueWatchingClick}
         history={history}
       />

@@ -1,7 +1,7 @@
 import { colors, radius, depth, lift } from "@/theme/tokens";
 import { catName } from "../../i18n";
-import { useState, useEffect, useMemo } from "react";
-import { NetflixRow, buildCardHref } from "./NetflixCard";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { NetflixRow, buildCardHref, useCardSize } from "./NetflixCard";
 import LiveBanner from "../LiveBanner";
 import { NetflixCard } from "./NetflixCard";
 import { groupLiveByGenre } from "./liveGenres";
@@ -27,24 +27,15 @@ function CardGrid({ title, items, isDesktop, handleItemClick }) {
   // הפתרון הוא לחשב את הרוחב מרוחב המסך במקום לקוות שהוא יתאים: שלוש
   // עמודות קודם, והכרטיס מקבל את מה שנשאר. היחס 1.41 הוא זה של הכרטיס
   // הקיים (143×202) ולכן הפוסטרים לא נמתחים.
-  const [vw, setVw] = useState(() => { try { return window.innerWidth; } catch { return 390; } });
-  useEffect(() => {
-    const onResize = () => setVw(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  const PAD = 16;
-  const gap = isDesktop ? 18 : 10;
-  const cardW = isDesktop ? 184 : Math.max(96, Math.floor((vw - PAD * 2 - gap * 2) / 3));
-  const cardH = isDesktop ? 260 : Math.round(cardW * 1.41);
+  const { cardW, cardH } = useCardSize(isDesktop);
+  const gap = isDesktop ? 14 : 10;
   const visible = items.slice(0, shown);
 
   return (
-    <div style={{ padding: "0 16px 30px", direction: "rtl" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-        <h2 style={{ fontSize: isDesktop ? 21 : 18, fontWeight: 900, color: "#fff", margin: 0, letterSpacing: "-0.3px" }}>{title}</h2>
-        <span style={{ fontSize: 12, color: "#888" }}>({items.length})</span>
+    <div style={{ padding: "0 8px 30px", direction: "rtl" }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 12, padding: "0 6px" }}>
+        <h2 style={{ fontSize: 20, fontWeight: 800, color: colors.text, margin: 0, letterSpacing: "0.2px" }}>{title}</h2>
+        <span style={{ fontSize: 12, color: colors.textMuted }}>{items.length}</span>
       </div>
       <div style={{
         display: "grid",
@@ -278,145 +269,182 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   );
 }
 
-// ═══════════════════════════════════════════════════════════════
-// RecentlyAddedBanner — באנר "עלה עכשיו" שמתחלף כל 10 שניות
-// ומציג רק תוכן שנוסף ב-24 השעות האחרונות (נעלם אוטומטית אחרי זה)
-// ═══════════════════════════════════════════════════════════════
-function RecentlyAddedBanner({ movies, seriesMap, handleItemClick }) {
+// ── הבאנר הראשי: העתק של HeroBanner מהאפליקציה ─────────────────────────
+//
+// שישה הפריטים החדשים ביותר (סדרה פעם אחת בלבד), מתחלפים כל 8 שניות
+// בעמעום של 400ms החוצה ו-400ms פנימה. החלקה באצבע לשני הכיוונים
+// מחליפה מיד, וכך גם הנקודות. הטיימר מתאפס בכל החלפה, כדי שהחלקה ידנית
+// לא "תתחרה" בסיבוב האוטומטי שיורה רגע אחריה.
+//
+// בטלפון זה כרטיס ברדיוס 28 עם שוליים של 14 וקו זכוכית דק. הגובה הוא
+// ‎(רוחב − 28) × 1.3‎ עם תקרה של 62% מגובה המסך. בטלוויזיה זו רצועה
+// במסך מלא בגובה 58% מהמסך. במחשב: כרטיס רחב, אותה תקרה.
+//
+// "▶ צפה" לבן עם טקסט שחור (על תמונה לא ידועה רק לבן אטום מבטיח
+// ניגודיות), ו"מידע נוסף" בזכוכית.
+function HeroBanner({ movies, seriesMap, onPlay, onInfo, isDesktop }) {
   const items = useMemo(() => {
-    const DAY_MS = 24 * 60 * 60 * 1000;
-    const now = Date.now();
-    // ── למה יש כאן מיון ───────────────────────────────────────────────
-    //
-    // דווח: "הבאנר לא מתעדכן". הוא אכן לא — הלולאה כאן רצה על הקטלוג
-    // **לפי סדר המערך** ועצרה אחרי שמונה, בלי אף פעם למיין לפי תאריך.
-    // כלומר "שמונה הראשונים שנתקלתי בהם שנוספו ביממה", ולא "שמונה
-    // החדשים ביותר". כל עוד המערך במקרה מסודר מהחדש לישן זה נראה תקין,
-    // ובכל סידור אחר הבאנר מפספס בדיוק את מה שהוא קיים בשבילו.
-    //
-    // נמדד על הקטלוג החי: 335 פריטים נוספו ביממה, והלולאה הישנה בחרה
-    // "קופה ראשית" מלפני 23.3 שעות ו"שתולים" מלפני 20.9 — ודילגה על
-    // "השוטרים" מלפני 4.9 שעות, שפשוט יושב עמוק יותר במערך.
-    //
-    // ועוד פרט: לסדרה, התאריך הקובע הוא של הפרק **החדש ביותר** שלה.
-    // בלי זה פרק ישן יותר של אותה סדרה היה קובע את מקומה בתור.
-    const best = new Map();
-    for (const m of movies) {
-      if (!m.created_date) continue;
-      const t = new Date(m.created_date).getTime();
-      if (isNaN(t) || now - t > DAY_MS) continue;
-      const key = m.series_name || m.id;
-      const cur = best.get(key);
-      if (!cur || t > cur.t) best.set(key, {t, m});
-    }
-    return [...best.values()].sort((a, b) => b.t - a.t).slice(0, 8).map(x => x.m);
+    const sorted = [...movies].sort((a, b) => {
+      const da = a.created_date ? new Date(a.created_date).getTime() : 0;
+      const db = b.created_date ? new Date(b.created_date).getTime() : 0;
+      return db - da;
+    });
+    const seen = {};
+    return sorted.filter(m => {
+      if (m.is_live) return false;
+      if (m.series_name) { if (seen[m.series_name]) return false; seen[m.series_name] = true; }
+      return true;
+    }).slice(0, 6);
   }, [movies]);
 
   const [index, setIndex] = useState(0);
-  const [visible, setVisible] = useState(true);
+  const [shown, setShown] = useState(true);
+  const busy = useRef(false);
+  const tv = typeof document !== "undefined" && document.documentElement.hasAttribute("data-tv");
+
+  const [vp, setVp] = useState(() => { try { return { w: window.innerWidth, h: window.innerHeight }; } catch { return { w: 390, h: 800 }; } });
+  useEffect(() => {
+    const f = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+
+  const goTo = useCallback((next) => {
+    if (busy.current) return;
+    busy.current = true;
+    setShown(false);
+    setTimeout(() => { setIndex(next); setShown(true); busy.current = false; }, 400);
+  }, []);
 
   useEffect(() => { setIndex(0); }, [items.length]);
-
   useEffect(() => {
     if (items.length < 2) return;
-    const t = setInterval(() => {
-      setVisible(false);
-      setTimeout(() => {
-        setIndex(i => (i + 1) % items.length);
-        setVisible(true);
-      }, 350);
-    }, 10000);
-    return () => clearInterval(t);
-  }, [items.length]);
+    const t = setTimeout(() => goTo((index + 1) % items.length), 8000);
+    return () => clearTimeout(t);
+  }, [items.length, index, goTo]);
+
+  // החלקה: נמדד רק בשחרור, כמו PanResponder באפליקציה. הסף הוא
+  // ‎min(80, 15% מהרוחב)‎, ורק כשהתנועה אופקית בבירור (פי 1.5 מהאנכית),
+  // כדי שגלילה של הדף לא תיחטף.
+  const start = useRef(null);
+  const moved = useRef(false);
+  const onPointerDown = (e) => { start.current = { x: e.clientX, y: e.clientY }; moved.current = false; };
+  const onPointerUp = (e) => {
+    const s0 = start.current; start.current = null;
+    if (!s0 || items.length < 2) return;
+    const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+    const th = Math.min(80, vp.w * 0.15);
+    if (Math.abs(dx) < th || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    moved.current = true;
+    // RTL: החלקה שמאלה (dx שלילי) היא "הבא", כמו באפליקציה.
+    goTo(dx < 0 ? (index + 1) % items.length : (index - 1 + items.length) % items.length);
+  };
 
   if (items.length === 0) return null;
-
   const movie = items[index % items.length];
   const isSer = !!movie.series_name;
-  const displayItem = isSer ? (seriesMap[movie.series_name] || movie) : movie;
+  const item = isSer ? (seriesMap[movie.series_name] || movie) : movie;
   const title = movie.series_name || movie.title;
+  const year = movie.year || item.year;
+  const desc = movie.description || item.description;
 
-  const year = movie.year || displayItem.year;
-
-  // ── באנר הגיבור, במבנה של האפליקציה ────────────────────────────────
-  //
-  // מה שהיה: פוסטר צר בצד אחד וטקסט בצד השני. זה מה שנראה "שטוח
-  // כמו מדבקה" — שני מלבנים זה לצד זה, בלי שום עומק.
-  //
-  // מה שהאפליקציה עושה (HomeScreen.js, HeroBanner): תמונה ממלאת את
-  // כל הכרטיס, מסך כהה שמתחזק כלפי מטה, והכותרת יושבת **על** התמונה
-  // בתחתית. זה המבנה כאן.
-  //
-  // ל-0 מתוך 26,006 הפריטים בקטלוג אין backdrop_url — התמונה
-  // הרוחבית שהאפליקציה מעדיפה. לכן זהו בדיוק מסלול הנפילה שלה:
-  // אותה תמונה פעמיים, מטושטשת ב-cover מאחור כדי למלא את המסגרת,
-  // ושלמה ב-contain מלפנים. בלי שתיהן פוסטר צר או נמתח או מרחף
-  // קטן במרכז.
+  const margin = tv ? 0 : 14;
+  const H = tv ? Math.round(vp.h * 0.58)
+          : isDesktop ? Math.min(Math.round(vp.h * 0.62), 560)
+          : Math.min(Math.round((vp.w - margin * 2) * 1.3), Math.round(vp.h * 0.62));
   const bg = movie.backdrop_url || movie.thumbnail_url;
+  const big = tv || isDesktop;
 
   return (
-    <a
-      href={buildCardHref(displayItem, isSer, false)}
-      onClick={e => { e.preventDefault(); handleItemClick(displayItem, isSer); }}
+    <section
+      className="zv-hero"
+      aria-roledescription="carousel"
+      aria-label="חדש ב-ZOVEX"
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => { start.current = null; }}
+      onClickCapture={(e) => { if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false; } }}
       style={{
-        position: "relative", display: "block", textDecoration: "none",
-        color: "inherit", margin: "8px 14px 18px", height: 228,
-        borderRadius: radius.hero, overflow: "hidden",
-        background: colors.surface, cursor: "pointer",
-        // §12: משטח גדול נקרא עבה — צל עמוק. הזוהר האדום העדין
-        // מתחתיו הוא אותו פרט שיש ל-hero באפליקציה (shadowColor:
-        // auroraRed).
-        boxShadow: `${depth(3).boxShadow}, 0 18px 46px -24px ${colors.glowRed}`,
-        border: `1px solid ${colors.glassBorder}`,
-        opacity: visible ? 1 : 0,
-        transition: "opacity .35s ease, transform 220ms cubic-bezier(0.22,1,0.36,1)",
+        position: "relative", margin: tv ? "0 0 10px" : `6px ${margin}px 14px`, height: H,
+        borderRadius: tv ? 0 : radius.hero, overflow: "hidden",
+        background: colors.surface, touchAction: "pan-y", userSelect: "none",
+        contain: "paint", isolation: "isolate",
+        border: tv ? "none" : `1px solid ${colors.glassBorder}`,
+        boxShadow: tv ? "none" : `0 18px 46px -24px ${colors.glowRed}`,
       }}
-      onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; }}
-      onMouseLeave={e => { e.currentTarget.style.transform = "none"; }}
     >
-      {bg && (
-        <>
-          <img src={bg} alt="" aria-hidden="true"
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%",
-                     objectFit: "cover", filter: "blur(28px) saturate(160%)",
-                     transform: "scale(1.25)" }} />
-          <img src={bg} alt=""  aria-hidden="true"
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%",
-                     objectFit: movie.backdrop_url ? "cover" : "contain" }} />
-        </>
-      )}
+      <div style={{ position: "absolute", inset: 0, opacity: shown ? 1 : 0,
+                    transition: "opacity 400ms ease" }}>
+        {bg ? (movie.backdrop_url ? (
+          <img src={bg} alt="" draggable={false}
+               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+        ) : (
+          <>
+            {/* פוסטר צר בלבד: שכבה מטושטשת ב-cover ממלאת את המסגרת, והתמונה
+                המלאה ב-contain מעליה. כך הגודל קבוע והתמונה שלמה. */}
+            <img src={bg} alt="" aria-hidden="true" draggable={false}
+                 style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover",
+                          filter: "blur(18px)", transform: "scale(1.15)" }} />
+            <img src={bg} alt="" draggable={false}
+                 style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} />
+          </>
+        )) : null}
 
-      {/* מסך כהה מלמטה — אותה צורה כמו DarkGradient באפליקציה
-          (0.86·t²), כאן בשורת CSS אחת. בלעדיו הכותרת יושבת על תמונה
-          בהירה ונעלמת. */}
-      <div style={{ position: "absolute", inset: 0, background:
-        `linear-gradient(to top, rgba(7,7,12,0.96) 0%, rgba(7,7,12,0.82) 22%, rgba(7,7,12,0.34) 55%, rgba(7,7,12,0.04) 100%)` }} />
+        {/* DarkGradient של האפליקציה: ‎0.86·t²‎ מלמטה */}
+        <div style={{ position: "absolute", inset: 0, background:
+          "linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.62) 15%, rgba(0,0,0,0.40) 30%, rgba(0,0,0,0.22) 46%, rgba(0,0,0,0.08) 66%, rgba(0,0,0,0) 85%)" }} />
+        {tv && <div style={{ position: "absolute", inset: 0, background:
+          "linear-gradient(to left, rgba(7,7,12,0.85) 0%, rgba(7,7,12,0.35) 45%, rgba(7,7,12,0) 70%)" }} />}
 
-      <div style={{ position: "absolute", insetInlineStart: 0, insetInlineEnd: 0, bottom: 0,
-                    padding: "16px 18px 18px", textAlign: "right" }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 5,
-                       background: colors.focusTint, color: "#fff",
-                       border: `1px solid ${colors.glowRed}`,
-                       backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)",
-                       fontSize: 11, fontWeight: 800, padding: "4px 11px",
-                       borderRadius: radius.pill, marginBottom: 8 }}>
-          <span style={{ width: 5, height: 5, borderRadius: 3,
-                         background: colors.primaryHi, display: "inline-block" }} />
-          עלה עכשיו
-        </span>
-        {!!year && (
-          <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: 700,
-                        marginBottom: 3, textShadow: "0 1px 4px rgba(0,0,0,0.7)" }}>{year}</div>
-        )}
-        {/* §15: טקסט גדול מקבל tracking שלילי ו-leading צמוד. */}
-        <div style={{ color: "#fff", fontSize: 25, fontWeight: 900, lineHeight: 1.1,
-                      letterSpacing: "-0.02em", textShadow: "0 2px 10px rgba(0,0,0,0.85)",
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {title}
+        <div style={{ position: "absolute", left: 0, right: 0, bottom: 0,
+                      padding: tv ? `0 ${48 + 72}px 64px 48px` : "18px 18px 40px",
+                      textAlign: "right", maxWidth: big ? 760 : "none", marginInlineStart: 0 }}>
+          {!!year && (
+            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: 700, marginBottom: 4,
+                          textShadow: "0 1px 4px rgba(0,0,0,0.7)" }}>{year}</div>
+          )}
+          <div style={{ color: colors.text, fontSize: tv ? 44 : 32, fontWeight: 900, lineHeight: 1.12,
+                        textShadow: "0 2px 8px rgba(0,0,0,0.8)", marginBottom: 6,
+                        display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+            {title}
+          </div>
+          {!!desc && (
+            <div style={{ color: "rgba(255,255,255,0.82)", fontSize: tv ? 18 : 14, lineHeight: tv ? "26px" : "20px",
+                          marginBottom: 14, textShadow: "0 1px 4px rgba(0,0,0,0.6)",
+                          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+              {desc}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-start", marginTop: desc ? 0 : 8 }}>
+            {/* הסדר כמו באפליקציה: "מידע נוסף" מימין, "צפה" משמאלו. */}
+            <button type="button" className="zv-hero__info" onClick={() => onInfo(item, isSer)}
+              style={{ background: colors.glass, color: colors.text, border: `1px solid ${colors.glassBorder}`,
+                       borderRadius: radius.button, padding: tv ? "14px 26px" : "12px 20px",
+                       fontSize: tv ? 20 : 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>מידע נוסף</button>
+            <button type="button" className="zv-hero__play" onClick={() => onPlay(item, isSer)}
+              style={{ background: "#fff", color: "#000", border: "none", borderRadius: radius.button,
+                       padding: tv ? "14px 34px" : "12px 26px", fontSize: tv ? 20 : 16, fontWeight: 800,
+                       cursor: "pointer", fontFamily: "inherit" }}>▶ צפה</button>
+          </div>
         </div>
       </div>
-    </a>
+
+      {items.length > 1 && (
+        <div style={{ position: "absolute", bottom: 14, left: 0, right: 0, display: "flex",
+                      justifyContent: "center", gap: 6, direction: "ltr" }}>
+          {items.map((_, i) => (
+            <button key={i} type="button" tabIndex={-1} aria-label={`פריט ${i + 1}`}
+              onClick={() => i !== index && goTo(i)}
+              style={{ padding: "10px 0", margin: 0, background: "none", border: "none", cursor: "pointer" }}>
+              <span style={{ display: "block", height: 7, width: i === index ? 24 : 7, borderRadius: 4,
+                             background: i === index ? colors.text : "rgba(255,255,255,0.35)",
+                             transition: "width 260ms cubic-bezier(0.22,1,0.36,1), background-color 260ms ease" }} />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
-export { NetflixRows, RecentlyAddedBanner };
+export { NetflixRows, HeroBanner };
