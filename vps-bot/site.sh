@@ -86,6 +86,7 @@ server {
     location /feedback/    { include snippets/zovex-proxy.conf; }
     location /reviews/     { include snippets/zovex-proxy.conf; }
     location /app/         { include snippets/zovex-proxy.conf; }
+    location ~ ^/zovex-[0-9][0-9.]*\.apk$ { include snippets/zovex-proxy.conf; }
     location /pool/        { include snippets/zovex-proxy.conf; }
     location /import/      { include snippets/zovex-proxy.conf; }
     location /channels/    { include snippets/zovex-proxy.conf; }
