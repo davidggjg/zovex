@@ -12,3 +12,6 @@ discord-bot/
 tgbot/
 vps-bot/audio_scan.json
 vps-bot/audio_fix_state.json
+
+# zv-auth: סודות האפליקציות נוצרים בשרת — לעולם לא במאגר
+vps-bot/zv_tokens_cfg.json
