@@ -269,6 +269,14 @@ async function refresh() {
     box.innerHTML = '<div class="empty">אין טורנטים. הוסף קובץ למעלה.</div>';
     return;
   }
+  // הקישור נבנה מהנתיב האמיתי בדיסק (content_path) ולא משם הטורנט:
+  // השם יכול להיות בלי סיומת, שונה מהקובץ, או תיקייה עם קבצים בתוכה.
+  const fileHref = t => {
+    const cp = t.content_path || '';
+    const m = cp.match(/^\/home\/torrents\/complete\/(.+)$/);
+    if (!m) return '/files/';
+    return '/files/' + m[1].split('/').map(encodeURIComponent).join('/');
+  };
   list.sort((a, b) => b.added_on - a.added_on);
   window._byHash = {};
   list.forEach(t => { window._byHash[t.hash] = t; });
@@ -280,7 +288,7 @@ async function refresh() {
     // קישור הורדה רק למה שהושלם. הקובץ ממשיך לזרוע בזמן ההורדה, וההורדה
     // הזאת אינה עוברת דרך הטראקר ולכן אינה נספרת אצלו בשום צורה.
     const dl = done
-      ? `<a class="dl" href="/files/${encodeURIComponent(t.name)}">⬇ הורדה</a>`
+      ? `<a class="dl" href="${fileHref(t)}">⬇ הורדה</a>`
       : '';
     // יצירת .torrent לתוכן שהמשתמש מחזיק בזכויות עליו — רק אחרי שהושלם.
     const mk = done
