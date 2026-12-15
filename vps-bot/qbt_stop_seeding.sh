@@ -24,7 +24,7 @@ esac
 die(){ echo "❌ $*" >&2; exit 1; }
 [ "$EUID" -eq 0 ] || die "צריך root"
 [ -f "$PASSF" ] || die "לא נמצא $PASSF"
-PORT=$(grep -oP '^WebUI\\\\Port=\K\d+' "$CONF" 2>/dev/null | head -1); PORT=${PORT:-8080}
+PORT=$(grep -oP '^WebUI\\Port=\K\d+' "$CONF" 2>/dev/null | head -1); PORT=${PORT:-8080}
 B="http://127.0.0.1:$PORT/api/v2"
 CK=$(mktemp); trap 'rm -f "$CK"' EXIT
 r=$(curl -s -c "$CK" --data-urlencode "username=admin" --data-urlencode "password=$(cat $PASSF)" "$B/auth/login")
