@@ -214,11 +214,13 @@ async function addMagnet() {
   refresh();
 }
 
+const UP_STATES = new Set(['uploading','forcedUP','stalledUP','queuedUP','pausedUP','stoppedUP']);
 const STATE = {
   downloading: 'מוריד', forcedDL: 'מוריד', metaDL: 'מושך מידע',
   stalledDL: 'ממתין למקורות', queuedDL: 'בתור',
   uploading: 'מזריע', forcedUP: 'מזריע', stalledUP: 'הושלם',
   queuedUP: 'הושלם', pausedUP: 'הושלם', pausedDL: 'מושהה',
+  stoppedUP: 'הושלם', stoppedDL: 'מושהה',
   checkingDL: 'בודק', checkingUP: 'בודק', checkingResumeData: 'בודק',
   moving: 'מעביר', error: 'שגיאה', missingFiles: 'קבצים חסרים',
   unknown: '—'
@@ -281,10 +283,13 @@ async function refresh() {
   window._byHash = {};
   list.forEach(t => { window._byHash[t.hash] = t; });
   box.innerHTML = list.map(t => {
-    const pct = Math.round(t.progress * 100);
-    const done = pct >= 100;
+    // [fix_qbt_done] "הושלם" רק כשבאמת אין מה להוריד והקובץ כבר במקומו.
+    const pct = Math.floor((t.progress || 0) * 100);
+    const done = (t.progress || 0) >= 1 && (t.amount_left || 0) === 0 &&
+      UP_STATES.has(t.state) &&
+      String(t.content_path || '').startsWith('/home/torrents/complete/');
     const st = STATE[t.state] || t.state;
-    const e = eta(t.eta);
+    const e = done ? '' : eta(t.eta);
     // קישור הורדה רק למה שהושלם. הקובץ ממשיך לזרוע בזמן ההורדה, וההורדה
     // הזאת אינה עוברת דרך הטראקר ולכן אינה נספרת אצלו בשום צורה.
     const dl = done
