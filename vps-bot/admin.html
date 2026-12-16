@@ -148,6 +148,12 @@
         <button class="mini" type="button" onclick="relayifyUrl()">🔁 העבר דרך השרת שלנו</button>
         <span id="relayMsg" class="muted" style="font-size:12px"></span>
       </div>
+      <!-- [live_backup] -->
+      <label>קישורי גיבוי — https (שורה לכל קישור, לפי סדר הניסיון)</label>
+      <textarea id="l_backups" dir="ltr" rows="3" placeholder="https://גיבוי-1/stream.m3u8&#10;https://גיבוי-2/stream.m3u8" style="width:100%;font-family:monospace;font-size:13px"></textarea>
+      <label>קישורי http — 📱 לאפליקציה בלבד (שורה לכל קישור)</label>
+      <textarea id="l_http" dir="ltr" rows="2" placeholder="http://server:8080/live/…" style="width:100%;font-family:monospace;font-size:13px"></textarea>
+      <div class="muted" id="l_srcInfo" style="font-size:12px;margin:2px 0 8px">אם המקור לא עולה או נתקע — עוברים לבא בתור. קישורי http לא מוצגים באתר (הדפדפן חוסם אותם), רק באפליקציה.</div>
       <label>פוסטר (לא חובה)</label><input id="l_thumb" dir="ltr">
       <label>כתובת אנגלית (custom_slug, לא חובה)</label><input id="l_slug" dir="ltr" placeholder="news12">
       <button onclick="saveLive()" style="width:100%">שמור שידור</button>
@@ -818,16 +824,26 @@ function renderLive(){
   if(cnt) cnt.textContent = q ? `(${live.length} מתוך ${all.length})` : `(${all.length})`;
   $("liveList").innerHTML = live.map(ch=>`<div class="item">
     <img src="${ch.thumbnail_url||''}" onerror="this.style.visibility='hidden'">
-    <div class="meta"><div class="t">${esc(ch.title||"—")}</div><div class="s">${esc((ch.video_url||"").slice(0,40))}…</div></div>
+    <div class="meta"><div class="t">${esc(ch.title||"—")}${liveBadges(ch)}</div><div class="s">${esc((ch.video_url||"").slice(0,40))}…</div></div>
     <button class="mini sec" onclick="editLive('${ch.id}')">✏️</button>
     <button class="mini gray" onclick="quickDel('${ch.id}')">🗑</button></div>`).join("")
     || (q ? `<div class="muted">לא נמצא ערוץ בשם "${esc(q)}".</div>`
           : '<div class="muted">אין שידורים.</div>');
 }
-function liveReset(){ liveEditId=null; ["l_title","l_url","l_thumb","l_slug"].forEach(i=>$(i).value="");
+function liveBadges(ch){   // [live_backup]
+  const b=Array.isArray(ch.backup_urls)?ch.backup_urls:[];
+  const web=[ch.video_url,...b].filter(x=>x&&!/^http:\/\//i.test(x)).length;
+  let s=b.length?` <span class="pill" style="background:#e8f0fe;color:#1a56db">+${b.length} גיבוי</span>`:"";
+  if(!web) s+=` <span class="pill" style="background:#fff4e5;color:#b26a00">📱 אפליקציה בלבד</span>`;
+  return s;
+}
+function liveReset(){ liveEditId=null; ["l_title","l_url","l_thumb","l_slug","l_backups","l_http"].forEach(i=>{ if($(i)) $(i).value=""; });
   $("liveEditTitle").textContent="הוסף שידור חי"; $("liveCancel").classList.add("hidden"); $("liveMsg").textContent=""; }
 function editLive(id){ const m=movies.find(x=>x.id===id); if(!m) return;
   liveEditId=id; $("l_title").value=m.title||""; $("l_url").value=m.video_url||""; $("l_thumb").value=m.thumbnail_url||""; $("l_slug").value=m.custom_slug||"";
+  { const b=Array.isArray(m.backup_urls)?m.backup_urls:[];   // [live_backup]
+    $("l_backups").value=b.filter(u=>!/^http:\/\//i.test(u)).join("\n");
+    $("l_http").value=b.filter(u=>/^http:\/\//i.test(u)).join("\n"); }
   $("liveEditTitle").textContent="עריכת שידור"; $("liveCancel").classList.remove("hidden"); }
 async function saveLive(){
   const t=$("l_title").value.trim(), u=$("l_url").value.trim();
@@ -835,7 +851,16 @@ async function saveLive(){
   // is_live חובה: הנגן באתר/אפליקציה מזהה שידור חי לפי הדגל הזה בלבד (לא לפי
   // הקטגוריה). בלעדיו הערוץ נכנס לרשימת הסרטים הרגילה ומוצג לו סרגל התקדמות
   // עם "אורך" אינסופי במקום תווית LIVE.
-  const data={ title:t, video_url:u, video_id:null, thumbnail_url:$("l_thumb").value.trim(),
+  // [live_backup] גיבויים: קודם ה-https (גם לאתר), אחריהם http (אפליקציה בלבד).
+  const _lines=id=>($(id).value||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const _bad=[..._lines("l_backups"),..._lines("l_http")].filter(x=>!/^https?:\/\//i.test(x));
+  if(_bad.length){ $("liveMsg").innerHTML='<span class="err">קישור לא תקין: '+esc(_bad[0])+'</span>'; return; }
+  const _all=[..._lines("l_backups"),..._lines("l_http")];
+  const backup_urls=[..._all.filter(x=>/^https:/i.test(x)),..._all.filter(x=>/^http:/i.test(x))]
+    .filter((x,i,a)=>x!==u && a.indexOf(x)===i);
+  const _webOk=[u,...backup_urls].some(x=>!/^http:\/\//i.test(x));
+  if(!_webOk && !confirm("לערוץ הזה אין אף קישור https — הוא יוצג רק באפליקציה, לא באתר. לשמור?")) return;
+  const data={ title:t, video_url:u, video_id:null, backup_urls, thumbnail_url:$("l_thumb").value.trim(),
     custom_slug:$("l_slug").value.trim()||null, category:"שידורים חיים", is_live:true, type:null,
     series_name:null, season_number:null, episode_number:null, episode_title:null, year:null, description:"" };
   if(liveEditId){ movies=movies.map(m=>m.id===liveEditId?{...m,...data}:m); }
