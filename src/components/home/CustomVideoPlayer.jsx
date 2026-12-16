@@ -1613,7 +1613,11 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       // טוענים *רק* את Shaka. video.js נטען כנגן-גיבוי בלבד ורק אם Shaka נכשל.
       // קודם הרצנו את שניהם על אותו אלמנט וידאו בו-זמנית — כבד ומתנגש, וזה
       // הפיל את ה-WebView (במיוחד בטלוויזיות חכמות חלשות: קריסה ויציאה מהאפליקציה).
-      await loadScripts([VENDOR_BASE + "shaka-player.compiled.js"]);
+      // [fix_vt_start] Shaka 4.16.59. גרסה 4.7.11 קרסה ("this.g is not a function")
+      // על HLS מסוג fMP4 בלי CODECS — בדיוק מה שההמרה בשרת (/vt) מגישה — ונפלה
+      // לנגן המובנה של הדפדפן, שמתייחס לסרט שעוד מומר כשידור חי: מתחיל מהקצה
+      // ואי אפשר לחזור אחורה. שם הקובץ כולל גרסה כדי לעקוף מטמון ישן.
+      await loadScripts([VENDOR_BASE + "shaka-player-4.16.59.compiled.js"]);
       if (destroyed) return;
       window.shaka.polyfill.installAll();
       const videoEl = document.createElement("video");
@@ -1652,7 +1656,8 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
           bufferingGoal: 20, rebufferingGoal: 4,
           stallEnabled: true, stallThreshold: 1, stallSkip: 0.1,
           gapDetectionThreshold: 0.5,
-          liveSync: true, liveSyncMaxLatency: 40,
+          // 4.16: liveSync הוא אובייקט. היעד+סובלנות = האצה רק מעל 40 שניות פיגור.
+          liveSync: { enabled: true, targetLatency: 20, targetLatencyTolerance: 20 },
           retryParameters: { maxAttempts: 8, baseDelay: 400,
                              backoffFactor: 1.8, timeout: 20000 } };
       } else if (inApp) {
@@ -1681,7 +1686,7 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
           const vjs = window.videojs(videoEl, { controls: false, autoplay: true, fill: true });
           playerRef.current = { ...(playerRef.current || {}), vjs };
           vjs.src({ src, type: "application/x-mpegURL" });
-          if (!isLive && startTime > 1) { try { vjs.currentTime(startTime); } catch {} }
+          if (!isLive) { try { vjs.currentTime(startTime > 1 ? startTime : 0); } catch {} }
           vjs.play().catch(() => {});
           setLoading(false);
           setupMediaSession(videoEl, movie);
@@ -1701,6 +1706,11 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
           if (destroyed) return false;
           videoEl.srcObject = null;
           videoEl.src = src;
+          if (!isLive) {          // [fix_vt_start] גם בנגן הנייטיב — לא מהקצה
+            videoEl.addEventListener("loadedmetadata", () => {
+              try { videoEl.currentTime = startTime > 1 ? startTime : 0; } catch {}
+            }, { once: true });
+          }
           videoEl.load();
           videoEl.play().catch(() => {});
           setLoading(false);
@@ -1755,7 +1765,11 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       };
 
       try {
-        await shaka.load(src);
+        // [fix_vt_start] סרט (לא שידור חי) מתחיל תמיד מההתחלה או מנקודת ההמשך.
+        // ההמרה בשרת (/vt) מגישה playlist מסוג EVENT שגדל תוך כדי — ו-Shaka
+        // מתייחס אליו כשידור חי ומתחיל מ"הקצה": מאמצע הסרט, בלי אפשרות
+        // לחזור אחורה, וכל כניסה מחדש מתחילה עוד יותר רחוק.
+        await shaka.load(src, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
         pickBest();
         if (!destroyed) {
           if (!isLive && startTime > 1) { try { videoEl.currentTime = startTime; } catch {} }
@@ -2002,7 +2016,7 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
     if (isIframeUrl(src, type)) return;
     if (liveIdx >= liveSrcs.length * 2) return;
     const started = Date.now();
-    let lastT = -1, lastMove = started, ever = false, hadVideo = false, badSince = 0, done = false;
+    let lastT = null, lastMove = started, ever = false, hadVideo = false, badSince = 0, done = false;
     const next = (why) => {
       if (done) return; done = true;
       const n = liveIdx + 1;
@@ -2025,7 +2039,8 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
         return;
       }
       badSince = 0;
-      if (v.currentTime > lastT + 0.1) { lastT = v.currentTime; lastMove = now; ever = true; return; }
+      if (lastT === null) lastT = v.currentTime;
+      else if (v.currentTime > lastT + 0.1) { lastT = v.currentTime; lastMove = now; ever = true; return; }
       if (ever && v.paused) { lastMove = now; return; }
       if (now - lastMove > (ever ? 20000 : 25000)) next(ever ? "השידור נתקע" : "המקור לא עונה");
     }, 2000);
