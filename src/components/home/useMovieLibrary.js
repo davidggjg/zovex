@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Movie } from "@/entities/Movie";
+import { forWeb } from "./liveSources";
 
 // ממזג רשימת שידורים חיים "טרייה" עם הגרסה הקודמת ב-state: אם לפריט מסוים
 // חסר שדה (thumbnail_url/custom_slug) בגרסה הטרייה אבל היה קיים בגרסה
@@ -61,7 +62,7 @@ export function useMovieLibrary() {
     // שינוי הסדר כאן היה משנה אילו פריטים מופיעים בכל שורה, וזה לא
     // מה שהשינוי הזה בא לעשות.
     const all = [...arr].reverse();
-    setLiveChannels(prev => mergeLiveChannels(prev, all.filter(m => m.is_live === true)));
+    setLiveChannels(prev => forWeb(mergeLiveChannels(prev, all.filter(m => m.is_live === true))));
     setMovies(all.filter(m => !m.is_live));
   };
 
@@ -75,7 +76,7 @@ export function useMovieLibrary() {
       // נפילה חזרה למקור הישן: עדיף איטי מאשר ריק.
       try {
         const all = (await Movie.list("-created_date", 100000)) || [];
-        setLiveChannels(prev => mergeLiveChannels(prev, all.filter(m => m.is_live === true)));
+        setLiveChannels(prev => forWeb(mergeLiveChannels(prev, all.filter(m => m.is_live === true))));
         setMovies(all.filter(m => !m.is_live));
       } catch {}
     }
@@ -94,7 +95,7 @@ export function useMovieLibrary() {
       if (!res.ok) return;
       const all = await res.json();
       const live = Array.isArray(all) ? all.filter(m => m.is_live === true) : [];
-      if (live.length) setLiveChannels(prev => mergeLiveChannels(prev, live));
+      if (live.length) setLiveChannels(prev => forWeb(mergeLiveChannels(prev, live)));
     } catch {}
   };
 

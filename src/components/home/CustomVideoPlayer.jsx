@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { iosEnterFullscreen } from "./videoFullscreen";
 import { bestVariant } from "./videoQuality";
 import { t } from "../../i18n";
+import { webLiveSources } from "./liveSources";
 
 // אורך הדילוג, בשניות. היה מוטבע בארבעה מקומות — שני הנגנים, הכיתוב על
 // הכפתור והאנימציה — ולכן השאלה "אצלנו זה 10 או 30" לא הייתה ניתנת
@@ -1894,7 +1895,16 @@ function IframePlayer({ src, movie, onClose }) {
 // ─── Main export ──────────────────────────────────────────────
 export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onProgress, onNextEpisode, nextEpisodeLabel }) {
   const isLive = !!movie.is_live;
-  const rawSrc = buildSrc(movie, isLive ? 0 : startTime);
+  // ── שידור חי עם מקורות גיבוי ────────────────────────────────────────────
+  // liveIdx בוחר את המקור הנוכחי. משמר הגיבוי (למטה) מקדם אותו כשהמקור לא
+  // עולה, נתקע או נכשל. עם מקור אחד בלבד — הכל כמו קודם.
+  const liveSrcs = isLive ? (movie._sources || webLiveSources(movie)) : null;
+  const [liveIdx, setLiveIdx] = useState(0);
+  const [liveNote, setLiveNote] = useState("");
+  const rootRef = useRef(null);
+  const liveCur = liveSrcs && liveSrcs.length ? liveSrcs[liveIdx % liveSrcs.length] : null;
+  const playMovie = liveCur ? { ...movie, video_url: liveCur, video_id: liveCur } : movie;
+  const rawSrc = buildSrc(playMovie, isLive ? 0 : startTime);
   const type = movie.type || "direct";
 
   // מסלול תיקון-הקול. מתחילים בו מיד אם כבר גילינו בעבר שהפריט הזה אילם;
@@ -1980,14 +1990,70 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
     setUseTranscode(true);
   };
 
+  // ── משמר גיבוי לשידור חי ────────────────────────────────────────────────
+  // לא תלוי בנגן הספציפי (HLS / TS / ישיר): מסתכל על ה-<video> שבתוך הנגן.
+  //   • לא התחיל לזוז תוך 25 שניות            → המקור הבא
+  //   • ניגן ונתקע 20 שניות (לא בהשהיה יזומה)  → המקור הבא
+  //   • שגיאת וידאו, או שהנגן הסיר את ה-<video> → המקור הבא
+  // iframe אי אפשר לבדוק, ולכן עליו המשמר לא פועל. אחרי שני סבבים מלאים בלי
+  // הצלחה מפסיקים להחליף, כדי לא להקפיץ את הצופה בלי סוף.
+  useEffect(() => {
+    if (!isLive || !liveSrcs || liveSrcs.length < 2 || !src) return;
+    if (isIframeUrl(src, type)) return;
+    if (liveIdx >= liveSrcs.length * 2) return;
+    const started = Date.now();
+    let lastT = -1, lastMove = started, ever = false, hadVideo = false, badSince = 0, done = false;
+    const next = (why) => {
+      if (done) return; done = true;
+      const n = liveIdx + 1;
+      const total = liveSrcs.length;
+      setLiveNote(n >= total * 2 ? "אף מקור לא עונה כרגע"
+        : `${why} — עובר למקור ${(n % total) + 1} מתוך ${total}`);
+      setLiveIdx(n);
+    };
+    const iv = setInterval(() => {
+      const v = rootRef.current && rootRef.current.querySelector("video");
+      const now = Date.now();
+      if (!v) {
+        if ((hadVideo && now - lastMove > 4000) || now - started > 25000) next("המקור לא עונה");
+        return;
+      }
+      hadVideo = true;
+      if (v.error) {
+        if (!badSince) badSince = now;
+        if (now - badSince > 3000) next("המקור נכשל");
+        return;
+      }
+      badSince = 0;
+      if (v.currentTime > lastT + 0.1) { lastT = v.currentTime; lastMove = now; ever = true; return; }
+      if (ever && v.paused) { lastMove = now; return; }
+      if (now - lastMove > (ever ? 20000 : 25000)) next(ever ? "השידור נתקע" : "המקור לא עונה");
+    }, 2000);
+    return () => clearInterval(iv);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, src, liveIdx]);
+
+  useEffect(() => {
+    if (!liveNote) return;
+    const t = setTimeout(() => setLiveNote(""), 5000);
+    return () => clearTimeout(t);
+  }, [liveNote]);
+
   useEffect(() => {
     postNative({ type: "player_open", value: true });
     return () => postNative({ type: "player_open", value: false });
   }, []);
 
   return (
-    <div data-cvp style={{ position: "fixed", inset: 0, background: "#000", zIndex: 9999, display: "flex", flexDirection: "column" }}>
+    <div data-cvp ref={rootRef} style={{ position: "fixed", inset: 0, background: "#000", zIndex: 9999, display: "flex", flexDirection: "column" }}>
       <style>{spinStyle}</style>
+      {liveNote && (
+        <div role="status" style={{ position: "absolute", top: 18, left: "50%", transform: "translateX(-50%)", zIndex: 10001,
+          background: "rgba(20,20,28,.92)", color: "#fff", padding: "9px 16px", borderRadius: 999, fontSize: 14,
+          fontFamily: "system-ui, Arial", direction: "rtl", border: "1px solid rgba(255,255,255,.14)", whiteSpace: "nowrap" }}>
+          {liveNote}
+        </div>
+      )}
       {!src ? (
         <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16 }}>
           <button onClick={onClose} style={{ position: "absolute", top: 16, right: 16, background: "rgba(255,255,255,0.1)", border: "none", color: "#fff", borderRadius: "50%", width: 42, height: 42, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
