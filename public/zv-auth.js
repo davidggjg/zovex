@@ -9,6 +9,10 @@
   const ub64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
   const ADMIN = ["/content/mutate", "/content/save", "/content/relink"];
   function protectedPath(m, p) {
+    // ניהול סשן-הניגון נחתם תמיד: פתיחת סשן היא הנקודה שבה נקבע מי מקבל
+    // מפתח מדיה, ולכן היא חייבת להיות קשורה למכשיר. המקטעים עצמם (‎/px/<ps>/…‎)
+    // לא נחתמים — ה-ps והקשירה ל-UA הם כרטיס הכניסה, ו-Shaka מושך אותם לבד.
+    if (p === "/px/open" || p === "/px/beat" || p === "/px/close") return m === "POST";
     if (p.startsWith("/content")) return m === "GET" && !ADMIN.includes(p);
     return p === "/feedback/send" || p === "/feedback/mine" || p.startsWith("/api/progress") ||
       p.startsWith("/api/history") || p.startsWith("/api/favorites") || p === "/api/refresh-stream";

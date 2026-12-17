@@ -1603,6 +1603,8 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
 
   // מנקה את שומר-הסף של "נטען אבל תקוע" (ראו armStall למטה) בעת פירוק הנגן
   const stallTimerRef = useRef(null);
+  // [zv-guard] סשן-הניגון המוצפן, אם נפתח. נסגר בפירוק הנגן.
+  const guardRef = useRef(null);
 
   useEffect(() => {
     if (!src || !containerRef.current) return;
@@ -1677,8 +1679,27 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       await shaka.attach(videoEl);
       playerRef.current = { shaka };
 
+      // ── [zv-guard] סשן ניגון מוצפן ─────────────────────────────────
+      // הנגן מפסיק למשוך את הכתובת החתומה ומושך מניפסט שתקף רק לסשן הזה,
+      // עם מקטעים ב-AES-256-CTR שמפוענחים ב-response filter. ‎open‎ מחזיר
+      // null כשההגנה כבויה בשרת או שאין אימות מכשיר — ואז מנגנים כרגיל.
+      //
+      // תנאי: חייב MediaSource. בלי MSE (ספארי ישן על iOS) Shaka מנגן
+      // במצב "src=" ישירות דרך המפענח של המערכת, ה-response filter לא רץ
+      // בכלל — והצופה היה מקבל זרם מוצפן. שם לא נוגעים.
+      let guard = null;
+      const hasMSE = !!(window.MediaSource || window.ManagedMediaSource);
+      if (!isLive && hasMSE && window.zvGuard) {
+        try { guard = await window.zvGuard.open(src); } catch { guard = null; }
+      }
+      if (destroyed) { try { guard?.close(); } catch {} return; }
+      guardRef.current = guard;
+      if (guard) { try { guard.install(shaka); } catch { guard = guardRef.current = null; } }
+      const playSrc = guard ? guard.url : src;
+
       // נגן-גיבוי: נטען *רק* אם Shaka נכשל (רשת/קודק לא נתמך).
       const startFallback = async () => {
+        if (guardRef.current?.encrypted) { setLoading(false); return; }   // [zv-guard] ראו startNative
         try {
           loadStyles([VENDOR_BASE + "video-js.min.css"]);
           await loadScripts([VENDOR_BASE + "video.min.js"]);
@@ -1700,6 +1721,11 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       // (למשל ספורט 5 סטארס) בלי לזרוק שגיאה בכלל: ה-manifest נטען "בהצלחה",
       // אבל אף פריים לא מגיע. אותה כתובת בדיוק מנוגנת מצוין ישירות בדפדפן.
       const startNative = async () => {
+        // [zv-guard] זרם מוצפן אינו מנוגן ע"י המפענח של המערכת: הפענוח קורה
+        // ב-response filter של Shaka בלבד. נפילה לנייטיב הייתה מגישה בייטים
+        // מוצפנים (מסך שחור), ונפילה לכתובת המקורית הייתה עוקפת את ההגנה
+        // כולה — כלומר הופכת את נגן-הגיבוי לחור שמבטל את כל השאר.
+        if (guardRef.current?.encrypted) return false;
         try {
           try { await playerRef.current?.shaka?.destroy(); } catch {}
           playerRef.current = {};
@@ -1769,7 +1795,7 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
         // ההמרה בשרת (/vt) מגישה playlist מסוג EVENT שגדל תוך כדי — ו-Shaka
         // מתייחס אליו כשידור חי ומתחיל מ"הקצה": מאמצע הסרט, בלי אפשרות
         // לחזור אחורה, וכל כניסה מחדש מתחילה עוד יותר רחוק.
-        await shaka.load(src, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
+        await shaka.load(playSrc, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
         pickBest();
         if (!destroyed) {
           if (!isLive && startTime > 1) { try { videoEl.currentTime = startTime; } catch {} }
@@ -1777,12 +1803,38 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
           setLoading(false);
           setupMediaSession(videoEl, movie);
           postNative({ type: "video_playing", value: true });
+          if (guard) {
+            // החלון בשרת זוחל לפי שעון; דיווח המיקום הוא מה שמאפשר קפיצה
+            // אמיתית קדימה בלי להיחסם.
+            guard.startBeat(() => videoEl.currentTime);
+            videoEl.addEventListener("seeked", () => guard.seeked(videoEl.currentTime));
+          }
           armStall(async () => {
             if (await startNative()) armStall(() => { if (!destroyed) startFallback(); });
             else if (!destroyed) await startFallback();
           });
         }
-      } catch {
+      } catch (e) {
+        // [zv-guard] אם הטעינה נכשלה דווקא על המסלול המוגן — מנסים פעם אחת
+        // את הכתובת המקורית. במצב monitor זה אומר שתקלה בהגנה מורידה את
+        // הצופה חזרה למסלול שעובד במקום להשאיר אותו מול מסך ריק; במצב
+        // enforce הנתיב הישיר חסום ממילא, ולכן זה פשוט נכשל שוב כמו שצריך.
+        if (!destroyed && guardRef.current) {
+          try { guardRef.current.close(); } catch {}
+          guardRef.current = null; guard = null;
+          try {
+            await shaka.load(src, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
+            pickBest();
+            if (!destroyed) {
+              if (!isLive && startTime > 1) { try { videoEl.currentTime = startTime; } catch {} }
+              videoEl.play().catch(() => {});
+              setLoading(false);
+              setupMediaSession(videoEl, movie);
+              postNative({ type: "video_playing", value: true });
+            }
+            return;
+          } catch { /* גם בלי הגנה זה לא נטען — ממשיכים לנגני הגיבוי */ }
+        }
         if (!destroyed) {
           const canNative = !!videoEl.canPlayType("application/vnd.apple.mpegurl");
           if (canNative && await startNative()) armStall(() => { if (!destroyed) startFallback(); });
@@ -1810,6 +1862,8 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       postNative({ type: "video_playing", value: false });
       playerRef.current?.shaka?.destroy();
       playerRef.current?.vjs?.dispose();
+      try { guardRef.current?.close(); } catch {}      // [zv-guard] משחרר סשן ומקביליות
+      guardRef.current = null;
       playerRef.current = null; videoElRef.current = null;
       setVideoReady(false);
     };
