@@ -154,12 +154,37 @@ IDM, JDownloader, `aria2`, ...) וגם בקשת-דפדפן בלי `Sec-Fetch-*`/
 
 ההתקנה מתחילה ב-`monitor`: רושמת הכול, חוסמת כלום. אל תדלגי על השלבים.
 
+**שלב 0 — השרת.**
+
 ```bash
-# התקנה (לא חוסם עדיין)
 curl -fsSL "https://raw.githubusercontent.com/davidggjg/zovex/<SHA>/vps-bot/deploy_zvx_guard.sh" -o /tmp/g.sh
 sudo ZOVEX_REF=<SHA> bash /tmp/g.sh
+```
 
-# מה קורה בשטח (יום-יומיים)
+**שלב 0.5 — האתר. בלי זה לא קורה כלום.** הפאץ' של השרת מוסיף את נתיבי
+`/px`, אבל רק הנגן יודע להשתמש בהם. האתר שב-`/opt/zovex-site` הוא בנייה
+ישנה שאין בה `zv-guard.js` בכלל, ולכן הוא ימשיך למשוך `/vh` ישירות כאילו
+כלום. פריסת האתר היא החלק שבאמת מדליק את ההצפנה:
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/davidggjg/zovex/<SHA>/vps-bot/deploy_site_v19.sh" -o /tmp/s19.sh
+sudo ZOVEX_REF=<SHA> bash /tmp/s19.sh
+```
+
+**תלות נוספת: `zv_tokens` חייב להיות מותקן.** ממנו נגזר מפתח ההצפנה. בלעדיו
+`/px/open` יחזיר `enc:"none"` — כלומר השכבות 1–3 יעבדו אבל המקטעים לא
+יוצפנו בכלל. לבדוק:
+
+```bash
+grep -c fix_app_tokens /opt/zovex-bot/main.py          # צריך ≥ 1
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/auth/config   # צריך 200
+```
+
+אם יוצא 0 / 404 — להתקין קודם את `deploy_app_tokens.sh`.
+
+**מעקב (יום-יומיים):**
+
+```bash
 curl -s http://127.0.0.1:8000/guard/stats | python3 -m json.tool
 journalctl -u zovex-bot --since "1 hour ago" --no-pager | grep zv_guard
 ```
@@ -268,6 +293,21 @@ curl -s http://127.0.0.1:8000/guard/stats | python3 -c \
 ב-`deny` מספרים גבוהים ב-`no_browser_headers` **לפני** המעבר ל-enforce הם
 דגל אדום: משהו לגיטימי אצלנו מגיע בלי הכותרות האלה. לבדוק מי, לפני שחוסמים.
 
+### `open` ו-`seg` נשארים 0 אחרי שצפיתי בסרט
+
+לפי הסדר:
+
+1. **האתר לא נפרס.** `curl -s https://zovex.duckdns.org/ | grep zv-guard` —
+   אם ריק, הבנייה הישנה עדיין שם. לרוץ `deploy_site_v19.sh`.
+2. **מטמון הדפדפן.** Ctrl+Shift+R.
+3. **`zv_tokens` חסר** — ראו שלב 0.5. בלעדיו `open` כן יעלה אבל
+   `enc` יהיה `"none"`.
+4. **הפריט לא עובר דרך HLS בכלל.** הגארד תופס רק `/vh` ו-`/vt`. פריט
+   ש-`/vodinfo` מחזיר עליו MP4 ישיר (`/stream`, `/fs`) מנוגן ב-
+   `DirectVideoPlayer`, שאין בו Shaka ולכן אין בו response filter. זה
+   **רוב הקטלוג**, וזו המגבלה האמיתית של השלב הזה — ראו סעיף 10.
+5. **iOS ספארי בלי MediaSource** — מדלג בכוונה.
+
 ---
 
 ## 9 · קבצים
@@ -281,7 +321,41 @@ curl -s http://127.0.0.1:8000/guard/stats | python3 -c \
 | `public/zv-auth.js` | *שונה* — חותם גם את `/px/open|beat|close` |
 | `index.html` | *שונה* — טוען `zv-guard.js` אחרי `zv-auth.js` |
 | `src/components/home/CustomVideoPlayer.jsx` | *שונה* — `HlsPlayer` פותח סשן, מתקין פענוח, מדווח מיקום |
+| `vps-bot/site-v19.tgz` | האתר הבנוי, כולל `zv-guard.js` |
+| `vps-bot/deploy_site_v19.sh` | פריסת האתר, עם `--rollback` |
 
 `fix_zvx_guard.py` מוסיף בסוף `main.py` ולא לפני `if __name__` — כי בקובץ
 הזה הבלוק הזה יושב בשורה ~9900 ואחריו עוד אלפי שורות של נתיבים, והוא גם לא
 נקודת הכניסה בפועל (השירות עולה ב-`uvicorn main:api`).
+
+
+---
+
+## 10 · המגבלה הגדולה שנשארה: נתיב ה-MP4 הישיר
+
+זה החלק שחשוב להבין לפני שמודדים הצלחה.
+
+ההצפנה עובדת על **HLS בלבד** — `/vh` ו-`/vt` — כי הפענוח חי ב-response
+filter של Shaka. אבל `/vodinfo` מחזיר MP4 ישיר (`/stream`, `/fs`) לכל קובץ
+שהדפדפן מנגן כמו שהוא, וזה רוב הקטלוג. הפריטים האלה מנוגנים ב-
+`DirectVideoPlayer` עם תג `<video>` רגיל, בלי Shaka ובלי שום מקום לפענח בו.
+
+כלומר אחרי שלב 0.5 המצב הוא:
+
+| סוג פריט | נגן | מוצפן? |
+|---|---|---|
+| MKV/AVI/קול לא נתמך (`/vt`) | Shaka | ✅ |
+| MP4 שעובר תיקון אודיו (`/vh`) | Shaka | ✅ |
+| MP4 תקין (`/stream`, `/fs`) | `<video>` ישיר | ❌ |
+| שידור חי (`/hls-relay`) | Shaka | ❌ (לא נכלל בכוונה) |
+
+מה שכן מגן על הקבוצה השלישית אחרי `enforce`: ה-middleware חוסם את הנתיב
+הישיר לכלי העתקה ולבקשות בלי כותרות דפדפן. זה עוצר `yt-dlp`/IDM "כמו
+שהם", אבל לא מתחזה.
+
+**הדרך לסגור את זה** היא להפסיק להגיש MP4 ישיר ולנתב הכול דרך `/vh`:
+`/vodinfo` כבר יודע לבנות תוכנית מקטעים לכל MP4 (`_mp4_segment_plan`),
+ולכן זה בעיקר החלטה — במחיר של קצת יותר מעבד בשרת ואיבוד ניגון נייטיב
+ב-iOS ישן. לא עשיתי את זה כאן כי זה משנה את מסלול הניגון של כל הקטלוג
+בבת אחת, וזה שינוי שצריך להיכנס בנפרד ובזהירות, אחרי ש-ZVX-Guard הוכיח
+את עצמו על `/vh` ו-`/vt`.
