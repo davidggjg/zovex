@@ -46,6 +46,15 @@
     if (!(await ask(`לכבות את כל ${ids.length} הערוצים הפעילים? הם ייעלמו מהאתר ומהאפליקציה (שום דבר לא נמחק).`))) return;
     if (await mutate({ upsert: ids.map(id => ({ id, live_enabled: false })) })) window.renderLive();
   }
+  async function del(id) {                   // [live_del] מחיקה לצמיתות
+    const m = movies.find(x => x.id === id); if (!m) return;
+    if (!(await ask(`למחוק לצמיתות את «${m.title || id}»? הוא ייעלם מהאתר ומהאפליקציה ואי אפשר להחזיר.`))) return;
+    if (await mutate({ delete_ids: [id] })) {
+      delete probes[id];
+      try { if (typeof liveEditId !== "undefined" && liveEditId === id && window.liveReset) window.liveReset(); } catch (e) {}
+      window.renderLive();
+    }
+  }
   async function probeAll() {
     const list = movies.filter(isLive);
     for (const m of list) { await probe(m.id); }
@@ -53,6 +62,7 @@
   const isLive = m => m.is_live === true || m.category === "שידורים חיים";
 
   window.renderLive = function () {
+    if (window.fillLiveGroups && $("l_group") && !$("l_group").options.length) window.fillLiveGroups("");
     const all = movies.filter(isLive);
     const nOn = all.filter(m => m.live_enabled === true).length;
     const q = (($("liveSearch") || {}).value || "").trim().toLowerCase();
@@ -77,14 +87,16 @@
         : `<span class="zvl-st ${p.ok ? "ok" : "bad"}" title="${esc(p.detail || "")}">${p.ok ? "✓ עובד" : "✗ " + esc((p.detail || "לא עובד").slice(0, 26))}</span>`;
       return `<div class="item${on ? "" : " zvl-off"}">
         <img src="${ch.thumbnail_url || ''}" onerror="this.style.visibility='hidden'">
-        <div class="meta"><div class="t">${esc(ch.title || "—")}</div><div class="s" dir="ltr" style="text-align:right">${esc((ch.video_url || "").slice(0, 48))}…</div></div>
+        <div class="meta"><div class="t">${esc(ch.title || "—")}${ch.live_group ? ` <span class="zvl-st wait">${esc(ch.live_group)}</span>` : ""}</div><div class="s" dir="ltr" style="text-align:right">${esc((ch.video_url || "").slice(0, 48))}…</div></div>
         ${pst}
         <button class="mini sec" data-probe="${ch.id}" title="בדוק אם השידור עונה">🔎</button>
         <button class="mini sec" onclick="editLive('${ch.id}')" title="עריכה">✏️</button>
+        <button class="mini gray" data-del="${ch.id}" title="מחיקה לצמיתות">🗑</button>
         <button class="zvl-sw${on ? " on" : ""}" data-tog="${ch.id}" title="${on ? "מוצג לציבור — לחץ לכיבוי" : "כבוי — לחץ להפעלה"}" aria-label="${on ? "כבה" : "הפעל"}"></button>
       </div>`;
     }).join("") || (q ? `<div class="muted">לא נמצא ערוץ בשם "${esc(q)}".</div>` : '<div class="muted">אין שידורים.</div>');
     $("liveList").querySelectorAll("[data-tog]").forEach(b => b.onclick = async () => { b.disabled = true; await toggle(b.dataset.tog); });
     $("liveList").querySelectorAll("[data-probe]").forEach(b => b.onclick = () => probe(b.dataset.probe));
+    $("liveList").querySelectorAll("[data-del]").forEach(b => b.onclick = () => del(b.dataset.del));
   };
 })();
