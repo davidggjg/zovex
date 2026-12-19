@@ -1664,6 +1664,16 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
                              backoffFactor: 1.8, timeout: 20000 } };
       } else if (inApp) {
         cfg.streaming = { bufferingGoal: 20, rebufferingGoal: 3 };
+      } else {
+        // [vod_buffer] סרטים/פרקים בדפדפן. ברירת המחדל של Shaka היא 10 שניות
+        // קדימה בלבד — כל עיכוב של השרת מעבר לזה הקפיא את הצפייה (נמדד: בלוק
+        // שחיכה 40 שניות בניתוק של DC4). 90 שניות קדימה בולעות עיכובים כאלה
+        // בלי שהצופה מרגיש. retry עם timeout כדי שבקשה תקועה תנוסה שוב.
+        cfg.streaming = {
+          bufferingGoal: 90, rebufferingGoal: 2, bufferBehind: 30,
+          stallEnabled: true, stallThreshold: 1, stallSkip: 0.1,
+          retryParameters: { maxAttempts: 6, baseDelay: 500,
+                             backoffFactor: 1.6, timeout: 30000 } };
       }
       // ── איכות: להתחיל בגבוהה ביותר ──────────────────────────────────
       //
