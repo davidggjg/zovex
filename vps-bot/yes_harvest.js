@@ -13,7 +13,11 @@
 // ─────────────────────────────────────────────────────────────────────────
 (async () => {
   const API = 'https://svc.yes.co.il/api/content/broadcast-schedule';
-  const DAYS = 2;                 // היום + מחר
+  const DAYS = 7;                 // שבוע קדימה — כך הקובץ מחזיק שבוע ולא יומיים
+  // רק הערוצים שממופים ב-epg_build.py (23 במקום כל הרשימה): פחות בקשות, יותר עדין.
+  // אם יתווסף ערוץ yes ל-MAP — להוסיף כאן את המזהה שלו.
+  const ONLY = new Set(['CH13','CH19','CH57','CH70','CH75','CH77','CH80','CHN3','CN19','CN20',
+    'CN28','CN30','CN31','CN48','PT60','TV20','TV43','TV89','YSA1','YSA2','YSA3','YSA4','YSAU']);
   const PAR = 4;                  // בקשות במקביל
 
   const box = document.createElement('pre');
@@ -34,6 +38,7 @@
     return;
   }
   if (!channels.length) { say('הרשימה חזרה ריקה'); return; }
+  { const f = channels.filter(c => ONLY.has(c.channelId)); if (f.length) channels = f; }
 
   const dates = [];
   for (let i = 0; i < DAYS; i++) {
