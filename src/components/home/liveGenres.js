@@ -47,13 +47,16 @@ export function genreOf(title) {
 export function groupLiveByGenre(channels) {
   const buckets = new Map();
   for (const ch of channels) {
-    const g = genreOf(ch.title);
+    // live_group נקבע ידנית בפאנל ("קטגוריה בשידורים חיים") וגובר על הניחוש לפי השם.
+    const g = (typeof ch.live_group === "string" && ch.live_group.trim()) || genreOf(ch.title);
     if (!buckets.has(g)) buckets.set(g, []);
     buckets.get(g).push(ch);
   }
-  // סדר קבוע לפי RULES, ו"עוד ערוצים" תמיד אחרון — אחרת סדר השורות משתנה
-  // בכל טעינה לפי סדר ההגעה של הערוצים, וזה מבלבל מי שרגיל למקום שלהן.
-  const order = [...RULES.map(([n]) => n), OTHER];
+  // סדר קבוע לפי RULES, אחריהם קטגוריות ידניות חדשות (לפי סדר הופעה), ו"עוד
+  // ערוצים" תמיד אחרון — אחרת סדר השורות משתנה בכל טעינה, וזה מבלבל.
+  const known = [...RULES.map(([n]) => n), OTHER];
+  const custom = [...buckets.keys()].filter(n => !known.includes(n));
+  const order = [...RULES.map(([n]) => n), ...custom, OTHER];
   return order
     .filter(n => buckets.has(n))
     .map(n => ({ title: n, items: buckets.get(n) }));
