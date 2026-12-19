@@ -78,6 +78,7 @@ async def _bench(s, doc, secs):
     parts = max(1, doc.size // MB)
     nxt = random.randrange(0, max(1, parts - 400))
     got, lat, floods, errs = 0, [], 0, 0
+    first = []
     end = time.monotonic() + secs
 
     async def worker():
@@ -88,19 +89,19 @@ async def _bench(s, doc, secs):
             try:
                 r = await asyncio.wait_for(s.invoke(raw.functions.upload.GetFile(
                     location=loc, offset=(i % parts) * MB, limit=MB, precise=False,
-                    cdn_supported=False), retries=0), 30)
+                    cdn_supported=False), retries=1), 30)
                 got += len(r.bytes); lat.append(time.monotonic() - t0)
             except FloodWait as e:
                 floods += 1; await asyncio.sleep(min(e.value, 5))
-            except Exception:
-                errs += 1; await asyncio.sleep(0.5)
+            except Exception as e:
+                errs += 1; first.append(f"{type(e).__name__}: {e}"[:90]); await asyncio.sleep(0.5)
 
     t0 = time.monotonic()
     await asyncio.gather(*(worker() for _ in range(INFLIGHT)))
     dt = time.monotonic() - t0
     lat.sort()
     p = lambda q: f"{lat[min(len(lat) - 1, int(q * len(lat)))]:.2f}s" if lat else "-"
-    return got / MB / dt, f"חציון {p(.5)} · 95% {p(.95)} · מקס {p(.999)} · FloodWait {floods} · שגיאות {errs}"
+    return got / MB / dt, f"חציון {p(.5)} · 95% {p(.95)} · מקס {p(.999)} · FloodWait {floods} · שגיאות {errs}" + (f" ({first[0]})" if first else "")
 
 
 async def main():
