@@ -71,7 +71,7 @@ async def _session(app, dc, ip, port, media):
     return s
 
 
-async def _bench(s, doc, secs):
+async def _bench(s, doc, secs, inflight=INFLIGHT):
     """הורדה רציפה של 1MB חלקים, INFLIGHT במקביל, למשך secs. מחזיר MB/s ופרטים."""
     loc = raw.types.InputDocumentFileLocation(
         id=doc.id, access_hash=doc.access_hash, file_reference=doc.file_reference, thumb_size="")
@@ -89,7 +89,7 @@ async def _bench(s, doc, secs):
             try:
                 r = await asyncio.wait_for(s.invoke(raw.functions.upload.GetFile(
                     location=loc, offset=(i % parts) * MB, limit=MB, precise=False,
-                    cdn_supported=False), retries=1), 30)
+                    cdn_supported=False), retries=1, sleep_threshold=0), 30)
                 got += len(r.bytes); lat.append(time.monotonic() - t0)
             except FloodWait as e:
                 floods += 1; await asyncio.sleep(min(e.value, 5))
@@ -97,7 +97,7 @@ async def _bench(s, doc, secs):
                 errs += 1; first.append(f"{type(e).__name__}: {e}"[:90]); await asyncio.sleep(0.5)
 
     t0 = time.monotonic()
-    await asyncio.gather(*(worker() for _ in range(INFLIGHT)))
+    await asyncio.gather(*(worker() for _ in range(inflight)))
     dt = time.monotonic() - t0
     lat.sort()
     p = lambda q: f"{lat[min(len(lat) - 1, int(q * len(lat)))]:.2f}s" if lat else "-"
@@ -155,6 +155,18 @@ async def main():
         targets += [("media", ip, pt, True) for ip, pt in opts.get((dc, True), [])[:3]]
         if not any(t[3] for t in targets):
             print("  ⚠ אין כתובת media עונה ל-DC הזה — אין מה להשוות")
+        sweep = [int(x) for x in os.environ.get("SWEEP", "").split(",") if x.strip()]
+        if sweep:
+            # אותו בוט, אותה כתובת רגילה, כמה בקשות במקביל — איפה טלגרם מתחיל להגביל
+            ip, pt = opts[(dc, False)][0]
+            s = await _session(app, dc, ip, pt, False)
+            print(f"══ כמה בקשות במקביל לבוט אחד · {secs}ש לכל שלב ══")
+            for k in sweep:
+                mbps, info = await _bench(s, doc, secs, k)
+                print(f"  {k} במקביל: {mbps:5.1f} MB/s   {info}")
+                await asyncio.sleep(8)
+            await s.stop()
+            targets = []
         for name, ip, pt, media in targets:
             try:
                 s = await _session(app, dc, ip, pt, media)
