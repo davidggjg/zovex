@@ -477,7 +477,73 @@ MAP.update({
     "HOT8":             [("w", 3768), ("h", "286")],            # וואלה ערוץ 8 HD
 })
 
-NAMES = {"w": "walla", "i": "isramedia", "y": "yes", "h": "hot", "f": "freetv"}
+
+# ── [epg_xmltv] לוחות XMLTV ציבוריים מגיטהאב ───────────────────────────────
+# yes ו-HOT לא נגישים מהשרת (403 / timeout). פרויקטים פתוחים בגיטהאב מפרסמים
+# לוח XMLTV מוכן שמתעדכן כמה פעמים ביום — מורידים קובץ אחד ומשתמשים בו כמקור
+# "x". הוא נכנס *אחרון* בשרשרת: רק אם המקורות שלנו ריקים, או למילוי חורים.
+XMLTV_URLS = [
+    "https://raw.githubusercontent.com/amitu20/il-epg/main/epg.xml.gz",
+    "https://raw.githubusercontent.com/YoavR1/hot-family-epg/main/hot_family.xml",
+]
+
+XMLTV_ADD = {
+    # ממופים שהיו בלי לוח
+    "hotfrns": "HOTFamily.il",       "hot-family-backup": "HOTFamily.il",
+    "viva-vintage": "tm194",
+    "indian-drama-1": "tm79",        "indian-drama-2": "tm90",
+    "spanish-drama-1": "tm197",      "spanish-drama-2": "tm198",
+    "turkish-drama-3": "tm91",       "Torki2": "tm133",        "Dramottorki": "tm98",
+    "cellcom1": "tm33",              # ערוץ הקולנוע הישראלי — לוודא
+    # HOT Cinema 1-5 קיימים שם (tm171-175) אבל רק עם כותרות ברוסית — לא נכנס.
+    "yes-movies-action": "tm166",    "yes-movies-comedy-fhd": "tm167",
+    "yes-movies-drama-fhd": "tm119", "yes-movies-kids-fhd": "tm72",
+    "good-life": "tm39",             "yes-israeli": "tm47",
+    "sport-1": "tm18",               "nick-jr": "tm204",
+    # לא היו ממופים בכלל
+    "Channel16": "tm145",            "humorchannel": "tm27",
+    "zoomtoon": "tm214",             "Sport5": "tm10",
+    "ONEDOCO": "tm160",              "Eurosport1": "tm161",
+    "NATIONALGEOGRAPHICWILD": "tm48", "SPORT4K": "tm56",
+    "cellcom-kids": "tm189",         # סלקום קידס Movies — לוודא
+    "freetvlifestyle": "tm37",       "FreeTvDocu1": "tm20",
+}
+MAP.update({"freetvlifestyle": ("f", 3611643), "FreeTvDocu1": ("f", 3611642)})
+for _slug, _xid in XMLTV_ADD.items():
+    _cur = MAP.get(_slug)
+    _chain = list(_cur) if isinstance(_cur, list) else ([_cur] if _cur else [])
+    MAP[_slug] = _chain + [("x", _xid)]
+
+
+def fetch_xmltv():
+    """מוריד את קבצי ה-XMLTV ומחזיר {channel_id: [תוכניות]}."""
+    import gzip, xml.etree.ElementTree as ET
+    out = {}
+    for url in XMLTV_URLS:
+        try:
+            raw = _get(url, timeout=60)
+            if raw[:2] == b"\x1f\x8b":
+                raw = gzip.decompress(raw)
+            root = ET.fromstring(raw)
+        except Exception as e:
+            print(f"  ⚠ XMLTV {url.split('/')[3]} נכשל: {e}", file=sys.stderr)
+            continue
+        for p in root.iter("programme"):
+            try:
+                s = int(datetime.strptime(p.get("start"), "%Y%m%d%H%M%S %z").timestamp())
+                e = int(datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z").timestamp())
+            except Exception:
+                continue
+            out.setdefault(p.get("channel"), []).append({
+                "start": s, "end": e,
+                "title": (p.findtext("title") or "").strip(),
+                "desc": (p.findtext("desc") or "").strip()})
+    for cid in out:
+        out[cid].sort(key=lambda x: x["start"])
+    return out
+
+
+NAMES = {"w": "walla", "i": "isramedia", "y": "yes", "h": "hot", "f": "freetv", "x": "xmltv"}
 
 def _fresh(progs):
     """יש כאן לוח שימושי? כלומר תוכנית אחת לפחות שעוד לא הסתיימה.
@@ -519,8 +585,11 @@ def build():
     w_hot, w_ftv = ids("h"), ids("f")
     hot = fetch_hot(w_hot)
     ftv = fetch_freetv(w_ftv)
+    w_x = ids("x")
+    xm = fetch_xmltv() if w_x else {}
     print(f"וואלה: {len(walla)} · yes: {len(yes)} · HOT: {len(hot)}/{len(w_hot)} · "
-          f"FreeTV: {len(ftv)}/{len(w_ftv)} ערוצים", file=sys.stderr)
+          f"FreeTV: {len(ftv)}/{len(w_ftv)} · XMLTV: {len(w_x & set(xm))}/{len(w_x)} ערוצים",
+          file=sys.stderr)
 
     channels, hits, empty, fell, filled = {}, {k: 0 for k in NAMES}, 0, 0, 0
     isra_cache = {}
@@ -534,6 +603,8 @@ def build():
             return hot.get(cid, [])
         if src == "f":
             return ftv.get(cid, [])
+        if src == "x":
+            return xm.get(cid, [])
         if cid not in isra_cache:
             isra_cache[cid] = fetch_isra(cid)
         return isra_cache[cid]
