@@ -155,6 +155,31 @@ async def main():
         targets += [("media", ip, pt, True) for ip, pt in opts.get((dc, True), [])[:3]]
         if not any(t[3] for t in targets):
             print("  ⚠ אין כתובת media עונה ל-DC הזה — אין מה להשוות")
+        if os.environ.get("IDLE"):
+            # [idle] חיבור שלא מוריד כלום — האם הוא מתנתק לבד (null packet) כל ~10ש?
+            import logging
+            class _Nul(logging.Handler):
+                n = 0
+                def emit(self, r):
+                    if "null packet" in r.getMessage() or "Restarting session" in r.getMessage():
+                        _Nul.n += 1
+            logging.getLogger().addHandler(_Nul()); logging.getLogger().setLevel(logging.INFO)
+            idle = int(os.environ.get("IDLE") or 45)
+            combos = [("כמו בשרת: media על הכתובת הרגילה", "149.154.167.91", 443, True),
+                      ("חיבור רגיל", "149.154.167.91", 443, False)]
+            combos += [("media על כתובת media", ip, pt, True) for ip, pt in opts.get((dc, True), [])[:1]]
+            print(f"══ חיבור פתוח בלי הורדות · {idle}ש לכל אחד ══")
+            for label, ip, pt, media in combos:
+                try:
+                    s = await _session(app, dc, ip, pt, media)
+                except Exception as e:
+                    print(f"  {label:34} ❌ {type(e).__name__} {e}"[:150]); continue
+                _Nul.n = 0
+                await asyncio.sleep(idle)
+                n = _Nul.n
+                await s.stop()
+                print(f"  {label:34} {ip:>16}  ניתוקים: {n}")
+            targets = []
         if os.environ.get("ADDRS"):
             # [addrs] הכתובת הישנה שבקוד (167.91) מול מה שטלגרם נותן היום — כולל ספירת ניתוקים
             import logging
