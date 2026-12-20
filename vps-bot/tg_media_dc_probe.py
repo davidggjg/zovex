@@ -155,6 +155,32 @@ async def main():
         targets += [("media", ip, pt, True) for ip, pt in opts.get((dc, True), [])[:3]]
         if not any(t[3] for t in targets):
             print("  ⚠ אין כתובת media עונה ל-DC הזה — אין מה להשוות")
+        if os.environ.get("ADDRS"):
+            # [addrs] הכתובת הישנה שבקוד (167.91) מול מה שטלגרם נותן היום — כולל ספירת ניתוקים
+            import logging
+            class _Cnt(logging.Handler):
+                n = 0
+                def emit(self, r):
+                    m = r.getMessage()
+                    if "null packet" in m or "Restarting session" in m or "Session stopped" in m:
+                        _Cnt.n += 1
+            logging.getLogger().addHandler(_Cnt()); logging.getLogger().setLevel(logging.INFO)
+            combos = [("ישנה בקוד (כמו היום)", "149.154.167.91", 443, True),
+                      ("ישנה, חיבור רגיל", "149.154.167.91", 443, False)]
+            combos += [("עדכנית רגילה", ip, pt, False) for ip, pt in opts.get((dc, False), [])[:1]]
+            combos += [("עדכנית media", ip, pt, True) for ip, pt in opts.get((dc, True), [])[:1]]
+            print(f"══ כתובות · {secs}ש לכל אחת · 2 במקביל ══")
+            for label, ip, pt, media in combos:
+                _Cnt.n = 0
+                try:
+                    s = await _session(app, dc, ip, pt, media)
+                    mbps, info = await _bench(s, doc, secs, 2)
+                    await s.stop()
+                    print(f"  {label:22} {ip:>16} media={int(media)}  {mbps:5.1f} MB/s · ניתוקים {_Cnt.n:3} · {info}")
+                except Exception as e:
+                    print(f"  {label:22} {ip:>16} media={int(media)}  ❌ {type(e).__name__} {e}"[:160])
+                await asyncio.sleep(5)
+            targets = []
         sweep = [int(x) for x in os.environ.get("SWEEP", "").split(",") if x.strip()]
         if sweep:
             # אותו בוט, אותה כתובת רגילה, כמה בקשות במקביל — איפה טלגרם מתחיל להגביל
