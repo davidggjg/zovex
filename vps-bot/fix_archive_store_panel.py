@@ -7,11 +7,11 @@ import os, shutil, sys
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 P = args[0] if args else "/opt/zovex-bot/admin.html"
 BAK = P + ".bak_archive"
-TAG = "[archive_store.2]"
+TAG = "[archive_store.3]"
 OLD = "<!-- [archive_store] -->"
 A = '<div class="card"><h2>ייבוא ממאגר טלגרם</h2>'
 
-CARD = '''<!-- [archive_store] --><!-- [archive_store.2] -->
+CARD = '''<!-- [archive_store] --><!-- [archive_store.3] -->
     <div class="card" id="arCard"><h2>📦 ארכיון (archive.org) — לתוכן AI שלך</h2>
       <div class="muted">מעלה סרטים/פרקים שבחרת ל-archive.org. מהרגע שההעלאה מסתיימת, הצפייה מגיעה משם —
       <b>דרך אותו קישור שלנו</b> (הכתובת של archive.org לא מופיעה אצל הצופה), כולל המשך צפייה וקפיצות.
@@ -61,7 +61,7 @@ async function arPoll(){
   let d; try{ d=await _arPost("/archive/status"); }catch(e){ $("ar_status").textContent="❌ "+e.message; return; }
   $("ar_keys").classList.toggle("hidden", d.keys);
   const busy=d.items.some(i=>["ממתין","מוריד","מעלה","בודק זמינות"].includes(i.status));
-  const st=i=>i.status==="פעיל"?"✅ פעיל":(["מוריד","מעלה"].includes(i.status)?`${i.status} ${i.progress||0}%${i.speed?` · ${i.speed} MB/s`:""}`:i.status);
+  const st=i=>i.status==="פעיל"?"✅ פעיל":(["מוריד","מעלה"].includes(i.status)?`${i.status} ${i.progress||0}%${i.speed?` · ${i.speed} MB/s`:""}${i.error?` · ⏳ ${i.error}`:""}`:i.status);
   $("ar_status").innerHTML=d.items.length?`<div style="overflow-x:auto"><table style="width:100%;font-size:12px">
     <tr><th>פריט</th><th>גודל</th><th>מצב</th><th></th></tr>${d.items.map(i=>`<tr><td>${_arEsc(i.title)}</td>
     <td>${i.size?(i.size/1048576).toFixed(0)+" MB":""}</td><td title="${_arEsc(i.error||"")}">${_arEsc(st(i))}</td>

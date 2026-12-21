@@ -22,7 +22,7 @@ API (סיסמת אדמין): /archive/keys · /archive/search · /archive/upload
 import os, shutil, sys
 
 PATH = os.environ.get("MAIN_PY", "/opt/zovex-bot/main.py")
-MARKER = "[archive_store.3]"
+MARKER = "[archive_store.4]"
 OLD_MARKER = "[archive_store]"
 ANCHOR = "# ── ניהול ערוצי אחסון (ריבוי ערוצים + גלישה)"
 HOOK_OLD = ("    if chat_id < 0 and _stream_bots:\n"
@@ -215,16 +215,32 @@ def _archive_ident(e, chat, msg):
     return f"zovex-ai-{base}-{h}"
 
 
-async def _ar_retry(fn, what, tries=6):
-    """כמו iamp.py של IA Europe: עד 6 ניסיונות, המתנה 15/30/45… עד 300 שנ׳."""
+async def _ar_retry(fn, what, tries=6, it=None):
+    """כמו iamp.py של IA Europe: עד 6 ניסיונות, המתנה 15/30/45… עד 300 שנ׳.
+    [archive_store.4] 503 = archive.org עמוס (rationing גלובלי, נמדד: 11170/11999
+    משימות בתור) — זה חולף, ולכן ממתינים עד ~3 שעות במקום לוותר אחרי 5 דקות."""
     last = None
-    for i in range(tries):
+    i = busy = 0
+    while i < tries:
         try:
-            return await fn()
+            r = await fn()
+            if it is not None:
+                it["error"] = ""
+            return r
         except Exception as e:
             last = e
-            log.warning("archive: %s — %s (ניסיון %d/%d)", what, e, i + 1, tries)
-            await asyncio.sleep(min(300, 15 * (i + 1)))
+            txt = " ".join(str(e).split())
+            if " 503" in f" {txt}" and busy < 25:
+                busy += 1
+                wait = min(600, 60 * busy)
+                if it is not None:
+                    it["error"] = f"archive.org עמוס — מנסה שוב בעוד {wait // 60} דק׳ (ניסיון {busy})"
+                log.warning("archive: %s — archive.org עמוס (503), עוד %ds (%d)", what, wait, busy)
+                await asyncio.sleep(wait)
+                continue
+            i += 1
+            log.warning("archive: %s — %s (ניסיון %d/%d)", what, txt[:300], i, tries)
+            await asyncio.sleep(min(300, 15 * i))
     raise RuntimeError(f"{what}: {last}")
 
 
@@ -252,8 +268,8 @@ async def _archive_upload_file(c, keys, it, tmpf, size, fname, meta):
                             headers={**auth, **meta, "Content-Type": it["mime"], "Content-Length": str(size),
                                      "Content-MD5": base64.b64encode(hashlib.md5(blob).digest()).decode()})
             if r.status_code not in (200, 201):
-                raise RuntimeError(f"PUT {r.status_code}: {r.text[:150]}")
-        await _ar_retry(put, "העלאה")
+                raise RuntimeError(f"PUT {r.status_code}: {' '.join(r.text.split())[:300]}")
+        await _ar_retry(put, "העלאה", it=it)
         it["progress"] = 100
         return
     mp = it.get("mp") or {}
@@ -263,9 +279,9 @@ async def _archive_upload_file(c, keys, it, tmpf, size, fname, meta):
                              timeout=httpx.Timeout(60.0, read=180.0))
             m = re.search(r"<UploadId>([^<]+)</UploadId>", r.text or "")
             if r.status_code not in (200, 201) or not m:
-                raise RuntimeError(f"initiate {r.status_code}: {(r.text or '')[:150]}")
+                raise RuntimeError(f"initiate {r.status_code}: {' '.join((r.text or '').split())[:300]}")
             return m.group(1)
-        mp = {"uid": await _ar_retry(init, "פתיחת העלאה"), "size": size, "parts": {}}
+        mp = {"uid": await _ar_retry(init, "פתיחת העלאה", it=it), "size": size, "parts": {}}
         it["mp"] = mp
         _archive_save()
     q_uid = quote(mp["uid"], safe="")
@@ -273,6 +289,12 @@ async def _archive_upload_file(c, keys, it, tmpf, size, fname, meta):
     sem = asyncio.Semaphore(max(1, ARCHIVE_PAR))
     sent0 = sum(min(ARCHIVE_PART, size - (int(p) - 1) * ARCHIVE_PART) for p in mp["parts"])
     done = {"b": sent0}
+    live = {}                                   # [archive_store.4] בייטים שיצאו בחלקים פתוחים
+
+    def _show():
+        b = done["b"] + sum(live.values())
+        it["progress"] = int(b * 100 / size)
+        it["speed"] = round((b - sent0) / max(time.time() - t0, 1) / 1048576, 2)
 
     async def one(pn):
         async with sem:
@@ -281,19 +303,26 @@ async def _archive_upload_file(c, keys, it, tmpf, size, fname, meta):
             blob = await asyncio.get_running_loop().run_in_executor(None, _ar_read, tmpf, off, ln)
             md5 = hashlib.md5(blob)
 
+            async def feed():
+                live[pn] = 0
+                for k in range(0, ln, 1 << 20):
+                    ch = blob[k:k + (1 << 20)]
+                    live[pn] += len(ch)
+                    _show()
+                    yield ch
+
             async def put():
-                r = await c.put(f"{base}?partNumber={pn}&uploadId={q_uid}", content=blob,
+                r = await c.put(f"{base}?partNumber={pn}&uploadId={q_uid}", content=feed(),
                                 timeout=httpx.Timeout(60.0, read=180.0, write=900.0),
                                 headers={**auth, "Content-Length": str(ln),
                                          "Content-MD5": base64.b64encode(md5.digest()).decode()})
                 if r.status_code not in (200, 201):
-                    raise RuntimeError(f"חלק {pn}: {r.status_code} {r.text[:120]}")
-            await _ar_retry(put, f"חלק {pn}/{n}")
+                    raise RuntimeError(f"חלק {pn}: {r.status_code} {' '.join(r.text.split())[:200]}")
+            await _ar_retry(put, f"חלק {pn}/{n}", it=it)
             mp["parts"][str(pn)] = md5.hexdigest()
+            live.pop(pn, None)
             done["b"] += ln
-            it["progress"] = int(done["b"] * 100 / size)
-            el = time.time() - t0
-            it["speed"] = round((done["b"] - sent0) / max(el, 1) / 1048576, 2)
+            _show()
             _archive_save()
 
     await asyncio.gather(*(one(pn) for pn in range(1, n + 1) if str(pn) not in mp["parts"]))
@@ -310,7 +339,7 @@ async def _archive_upload_file(c, keys, it, tmpf, size, fname, meta):
         if "NoSuchUpload" in (r.text or ""):
             return                     # סיום שכבר עבר בניסיון קודם — האימות למטה יכריע
         raise RuntimeError(f"סיום {r.status_code}: {(r.text or '')[:150]}")
-    await _ar_retry(complete, "סיום העלאה")
+    await _ar_retry(complete, "סיום העלאה", it=it)
     it.pop("mp", None)
 
 
