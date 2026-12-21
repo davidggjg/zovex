@@ -24,13 +24,14 @@ API (סיסמת אדמין): /mirror/add · /mirror/remove · /mirror/start · /
 import os, shutil, sys
 
 PATH = os.environ.get("MAIN_PY", "/opt/zovex-bot/main.py")
-MARKER = "[mirror2.1]"
+MARKER = "[mirror2.2]"
 OLD_HEAD = "# ── [mirror2] "
 V1_HEAD = "# ── [mirror] "
 ANCHOR = "# ── ניהול ערוצי אחסון (ריבוי ערוצים + גלישה)"
 
 BLOCK = r'''# ── [mirror2] גיבוי/ייבוא: הרבה מקורות → יעדים, בכל החשבונות, ואז מעקב חי ──
 # [mirror2.1] רק וידאו (עם התיאור) כברירת מחדל · שמירה גם בכיבוי השרת
+# [mirror2.2] וידאו לפי סיומת (mkv/avi…) · סריקה חוזרת חד-פעמית של מה שפוספס
 MIRROR_STATE_FILE = DATA_DIR / "mirror_state.json"
 MIRROR_CHUNK = 100                                   # המקסימום של טלגרם לקריאה
 MIRROR_LIVE_EVERY = 60.0
@@ -41,7 +42,7 @@ _mirror = {"running": False, "phase": "idle", "per_min": 3, "max_accounts": 0,
 _mirror_maps = {}                                     # pid → {src_id: dst_id}
 _mirror_task = None
 _mirror_dirty = {"maps": set(), "t": 0.0}
-_MIRROR_KEEP = ("per_min", "max_accounts", "live", "only_video", "copied", "skipped",
+_MIRROR_KEEP = ("per_min", "max_accounts", "live", "only_video", "filter_ver", "copied", "skipped",
                 "errors", "flood", "running", "pairs")
 _PAIR_KEEP = ("id", "src", "dst", "src_id", "dst_id", "src_title", "dst_title",
               "watermark", "top_id", "copied", "basic")
@@ -73,6 +74,12 @@ def _mirror_load():
                 old.replace(_mirror_map_file("p1"))
             except Exception:
                 pass
+    # [mirror2.2] הסינון הקודם פספס mkv/avi שנשלחו כקובץ — סורקים פעם אחת מההתחלה.
+    # המיפוי נשמר, ולכן מה שכבר עבר לא יועבר שוב; רק מה שפוספס.
+    if int(_mirror.get("filter_ver") or 0) < 2:
+        for p in _mirror["pairs"]:
+            p["watermark"] = 1
+        _mirror["filter_ver"] = 2
     for p in _mirror["pairs"]:
         p.setdefault("status", "")
         try:
@@ -130,12 +137,24 @@ def _mirror_accounts():
     return acc[:n] if n > 0 else acc
 
 
+_MIRROR_VEXT = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".flv", ".webm", ".ts",
+                 ".m2ts", ".mts", ".mpg", ".mpeg", ".vob", ".3gp", ".ogv", ".divx", ".xvid",
+                 ".rm", ".rmvb", ".asf", ".f4v")
+
+
 def _mirror_is_video(m) -> bool:
-    """וידאו (כולל קובץ וידאו שנשלח כמסמך, למשל mkv). התיאור עובר איתו."""
+    """וידאו, כולל קובץ וידאו שנשלח כקובץ (mkv/avi/…). התיאור עובר איתו.
+    [mirror2.2] טלגרם מסמן הרבה קבצי mkv/avi כ-application/octet-stream או
+    application/x-matroska — ולכן גם לפי סיומת השם, לא רק לפי סוג."""
     if getattr(m, "video", None):
         return True
     d = getattr(m, "document", None)
-    return bool(d and str(getattr(d, "mime_type", "") or "").startswith("video/"))
+    if not d:
+        return False
+    mt = str(getattr(d, "mime_type", "") or "").lower()
+    if mt.startswith("video/") or "matroska" in mt or mt in ("application/x-msvideo", "application/vnd.rn-realmedia"):
+        return True
+    return str(getattr(d, "file_name", "") or "").lower().endswith(_MIRROR_VEXT)
 
 
 async def _mirror_top(client, chat_id) -> int:
@@ -170,6 +189,7 @@ async def _mirror_worker(b, access, queue, inflight, done, fails):
         inflight.add(item)
         w["state"] = f"{(p.get('src_title') or p['src'])[:24]} · {start}…"
         t0 = time.time()
+        want = None
         try:
             msgs = await c.get_messages(src, list(range(start, start + MIRROR_CHUNK)))
             top = int(p.get("top_id") or 0)
@@ -240,6 +260,9 @@ async def _mirror_worker(b, access, queue, inflight, done, fails):
         finally:
             inflight.discard(item)
         w["gap"] = round(gap, 1)
+        if want == [] and not fails.get(item):
+            await asyncio.sleep(2.0)                # [mirror2.2] רק קריאה, בלי העברה — לא צריך לחכות לקצב
+            continue
         await asyncio.sleep(max(0.0, gap - (time.time() - t0)))
 
 
