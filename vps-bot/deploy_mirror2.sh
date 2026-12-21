@@ -8,7 +8,7 @@ REF="${ZOVEX_REF:-claude/telegram-bots-video-freezing-m8rk0n}"
 T=$(mktemp -d /tmp/mir2_XXXX); trap 'rm -rf "$T"' EXIT
 die(){ echo "❌ $*" >&2; exit 1; }
 wait_up(){ for _ in $(seq 1 80); do curl -fsS -m 3 "$API/ping" >/dev/null 2>&1 && return 0; sleep 3; done; return 1; }
-for f in fix_channel_mirror2.py fix_channel_mirror2_panel.py fix_channel_mirror_panel.py; do
+for f in fix_channel_mirror2.py fix_channel_mirror2_panel.py fix_channel_mirror2_panel_v20.py fix_channel_mirror_panel.py; do
   curl -fsSL "https://raw.githubusercontent.com/davidggjg/zovex/$REF/vps-bot/$f" -o "$T/$f" || die "הורדה נכשלה ($f)"
 done
 if [ "${1:-}" = "--rollback" ]; then

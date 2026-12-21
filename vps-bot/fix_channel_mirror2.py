@@ -24,22 +24,24 @@ API (סיסמת אדמין): /mirror/add · /mirror/remove · /mirror/start · /
 import os, shutil, sys
 
 PATH = os.environ.get("MAIN_PY", "/opt/zovex-bot/main.py")
-MARKER = "[mirror2]"
+MARKER = "[mirror2.1]"
+OLD_HEAD = "# ── [mirror2] "
 V1_HEAD = "# ── [mirror] "
 ANCHOR = "# ── ניהול ערוצי אחסון (ריבוי ערוצים + גלישה)"
 
 BLOCK = r'''# ── [mirror2] גיבוי/ייבוא: הרבה מקורות → יעדים, בכל החשבונות, ואז מעקב חי ──
+# [mirror2.1] רק וידאו (עם התיאור) כברירת מחדל · שמירה גם בכיבוי השרת
 MIRROR_STATE_FILE = DATA_DIR / "mirror_state.json"
 MIRROR_CHUNK = 100                                   # המקסימום של טלגרם לקריאה
 MIRROR_LIVE_EVERY = 60.0
 _mirror = {"running": False, "phase": "idle", "per_min": 3, "max_accounts": 0,
-           "live": True, "copied": 0, "skipped": 0, "errors": 0, "flood": 0,
+           "live": True, "only_video": True, "copied": 0, "skipped": 0, "errors": 0, "flood": 0,
            "rate": 0.0, "eta_sec": -1, "msg": "מוכן", "started": 0, "last_ok": 0,
            "workers": {}, "pairs": []}
 _mirror_maps = {}                                     # pid → {src_id: dst_id}
 _mirror_task = None
 _mirror_dirty = {"maps": set(), "t": 0.0}
-_MIRROR_KEEP = ("per_min", "max_accounts", "live", "copied", "skipped",
+_MIRROR_KEEP = ("per_min", "max_accounts", "live", "only_video", "copied", "skipped",
                 "errors", "flood", "running", "pairs")
 _PAIR_KEEP = ("id", "src", "dst", "src_id", "dst_id", "src_title", "dst_title",
               "watermark", "top_id", "copied", "basic")
@@ -128,6 +130,14 @@ def _mirror_accounts():
     return acc[:n] if n > 0 else acc
 
 
+def _mirror_is_video(m) -> bool:
+    """וידאו (כולל קובץ וידאו שנשלח כמסמך, למשל mkv). התיאור עובר איתו."""
+    if getattr(m, "video", None):
+        return True
+    d = getattr(m, "document", None)
+    return bool(d and str(getattr(d, "mime_type", "") or "").startswith("video/"))
+
+
 async def _mirror_top(client, chat_id) -> int:
     async for m in client.get_chat_history(chat_id, limit=1):
         return int(m.id)
@@ -163,11 +173,12 @@ async def _mirror_worker(b, access, queue, inflight, done, fails):
         try:
             msgs = await c.get_messages(src, list(range(start, start + MIRROR_CHUNK)))
             top = int(p.get("top_id") or 0)
-            want = [m.id for m in msgs
-                    if m and not getattr(m, "empty", False)
-                    and not getattr(m, "service", None) and m.id not in mp]
-            _mirror["skipped"] += sum(1 for m in msgs if m and m.id <= top and (
-                getattr(m, "empty", False) or getattr(m, "service", None)))
+            _ov = bool(_mirror.get("only_video", True))
+            real = [m for m in msgs if m and not getattr(m, "empty", False)
+                    and not getattr(m, "service", None)]
+            want = [m.id for m in real if m.id not in mp and (not _ov or _mirror_is_video(m))]
+            _mirror["skipped"] += sum(1 for m in msgs if m and m.id <= top) - sum(
+                1 for m in real if not _ov or _mirror_is_video(m))
             if want:
                 rids = [c.rnd_id() for _ in want]
                 by_rid = dict(zip(rids, want))
@@ -443,6 +454,7 @@ class MirrorStartReq(BaseModel):
     per_min: int = 3
     max_accounts: int = 0
     live: bool = True
+    only_video: bool = True
 
 
 @api.post("/mirror/add")
@@ -523,7 +535,7 @@ async def mirror_start(req: MirrorStartReq, request: Request):
     await _mirror_halt()
     _mirror.update(per_min=max(1, min(10, int(req.per_min or 3))),
                    max_accounts=max(0, int(req.max_accounts or 0)), live=bool(req.live),
-                   msg="מתחיל…", phase="prepare")
+                   only_video=bool(req.only_video), msg="מתחיל…", phase="prepare")
     await _mirror_launch()
     return {"ok": True}
 
@@ -556,6 +568,20 @@ async def mirror_status(req: PoolPwReq, request: Request):
                            "status": p.get("status", "")})
     d["percent"] = round(100.0 * tot_done / tot_top, 1) if tot_top else 0.0
     return d
+
+
+@api.on_event("shutdown")
+async def _mirror_on_shutdown():
+    """[mirror2.1] כיבוי/restart: עוצרים את החשבונות (בלי לסמן "נעצר", כדי שימשיך
+    אחרי העלייה) ושומרים הכל — ממשיכים בדיוק מאותה נקודה, בלי כפילויות."""
+    t = _mirror_task
+    if t is not None and not t.done():
+        t.cancel()
+        try:
+            await asyncio.wait_for(t, timeout=5)
+        except BaseException:
+            pass
+    _mirror_save(force=True)
 
 
 @api.on_event("startup")
@@ -591,6 +617,9 @@ def apply(src):
         print("✓ כבר מותקן")
         return src
     out = strip_v1(src)
+    if OLD_HEAD in out:                       # גרסה 2.0 מותקנת — מחליפים אותה
+        i = out.index(OLD_HEAD)
+        out = out[:i] + out[out.index(ANCHOR, i):]
     assert out.count(ANCHOR) == 1, "נקודת העיגון לא נמצאה (ניהול ערוצי אחסון)"
     for need in ("class PoolPwReq", "def check_panel_password", "_stream_bots",
                  "from pyrogram.raw import functions, types as raw_types",
