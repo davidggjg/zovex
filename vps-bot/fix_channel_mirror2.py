@@ -627,12 +627,21 @@ async def _mirror_autoresume():
 '''
 
 
+def block_end(src, i):
+    """סוף בלוק: נקודת העיגון או תחילת בלוק אחר (archive/mirror) — מה שבא קודם.
+    כך הסרה/החלפה של בלוק אחד לא מוחקת בלוק של תיקון אחר שיושב אחריו."""
+    ends = [src.index(ANCHOR, i)]
+    j = src.find("\n# ── [", i + 1)
+    if j != -1:
+        ends.append(j + 1)
+    return min(ends)
+
+
 def strip_v1(src):
     if V1_HEAD not in src:
         return src
     i = src.index(V1_HEAD)
-    j = src.index(ANCHOR, i)
-    return src[:i] + src[j:]
+    return src[:i] + src[block_end(src, i):]
 
 
 def apply(src):
@@ -642,7 +651,7 @@ def apply(src):
     out = strip_v1(src)
     if OLD_HEAD in out:                       # גרסה 2.0 מותקנת — מחליפים אותה
         i = out.index(OLD_HEAD)
-        out = out[:i] + out[out.index(ANCHOR, i):]
+        out = out[:i] + out[block_end(out, i):]
     assert out.count(ANCHOR) == 1, "נקודת העיגון לא נמצאה (ניהול ערוצי אחסון)"
     for need in ("class PoolPwReq", "def check_panel_password", "_stream_bots",
                  "from pyrogram.raw import functions, types as raw_types",

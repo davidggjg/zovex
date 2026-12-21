@@ -629,13 +629,29 @@ def func_span(src, header):
     return s, (m.start() if m else len(src))
 
 
+def block_end(src, i):
+    """סוף בלוק: נקודת העיגון או תחילת בלוק אחר (archive/mirror) — מה שבא קודם.
+    כך הסרה/החלפה של בלוק אחד לא מוחקת בלוק של תיקון אחר שיושב אחריו."""
+    ends = [src.index(ANCHOR, i)]
+    j = src.find("\n# ── [", i + 1)
+    if j != -1:
+        ends.append(j + 1)
+    return min(ends)
+
+
 def apply(src):
     if MARKER in src:
         print("✓ כבר מותקן")
         return src
-    if OLD_MARKER in src:                     # גרסה 1 מותקנת: מחליפים רק את הבלוק
+    if "# ── [archive_store]" in src:          # גרסה קודמת מותקנת: מחליפים רק את הבלוק
         i = src.index("# ── [archive_store]")
-        out = src[:i] + BLOCK + src[src.index(ANCHOR, i):]
+        out = src[:i] + BLOCK + src[block_end(src, i):]
+        compile(out, "main.py", "exec")
+        return out
+    if HOOK_NEW in src:                       # החיבור קיים אבל הבלוק נמחק (תיקון אחר דרס) — משחזרים
+        assert src.count(ANCHOR) == 1, "נקודת העיגון לא נמצאה (ניהול ערוצי אחסון)"
+        i = src.index(ANCHOR)
+        out = src[:i] + BLOCK + src[i:]
         compile(out, "main.py", "exec")
         return out
     assert src.count(ANCHOR) == 1, "נקודת העיגון לא נמצאה (ניהול ערוצי אחסון)"
@@ -660,8 +676,9 @@ def main():
         if OLD_MARKER not in src:
             print("אין מה לשחזר"); return 0
         out = src.replace(HOOK_NEW, HOOK_OLD)
-        i = out.index("# ── [archive_store]")
-        out = out[:i] + out[out.index(ANCHOR, i):]
+        if "# ── [archive_store]" in out:
+            i = out.index("# ── [archive_store]")
+            out = out[:i] + out[block_end(out, i):]
         open(PATH, "w", encoding="utf-8").write(out)
         print("✓ הוסר"); return 0
     out = apply(src)
