@@ -22,7 +22,7 @@ API (סיסמת אדמין): /archive/keys · /archive/search · /archive/upload
 import os, shutil, sys
 
 PATH = os.environ.get("MAIN_PY", "/opt/zovex-bot/main.py")
-MARKER = "[archive_store.4]"
+MARKER = "[archive_store.5]"
 OLD_MARKER = "[archive_store]"
 ANCHOR = "# ── ניהול ערוצי אחסון (ריבוי ערוצים + גלישה)"
 HOOK_OLD = ("    if chat_id < 0 and _stream_bots:\n"
@@ -230,6 +230,11 @@ async def _ar_retry(fn, what, tries=6, it=None):
         except Exception as e:
             last = e
             txt = " ".join(str(e).split())
+            if "appears to be spam" in txt:       # [archive_store.5] חסימת ספאם — לא מנסים שוב
+                if it is not None:
+                    it["error"] = ""
+                raise RuntimeError("archive.org סימן את ההעלאה כספאם — לא מנסים שוב "
+                                   "(ניסיונות חוזרים עלולים לחסום את החשבון)") from None
             if " 503" in f" {txt}" and busy < 25:
                 busy += 1
                 wait = min(600, 60 * busy)
