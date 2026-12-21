@@ -22,7 +22,8 @@ API (סיסמת אדמין): /archive/keys · /archive/search · /archive/upload
 import os, shutil, sys
 
 PATH = os.environ.get("MAIN_PY", "/opt/zovex-bot/main.py")
-MARKER = "[archive_store]"
+MARKER = "[archive_store.2]"
+OLD_MARKER = "[archive_store]"
 ANCHOR = "# ── ניהול ערוצי אחסון (ריבוי ערוצים + גלישה)"
 HOOK_OLD = ("    if chat_id < 0 and _stream_bots:\n"
             "        return await stream_from_channel(chat_id, message_id, request)\n")
@@ -34,6 +35,7 @@ HOOK_NEW = ("    _ar = _archive_lookup(chat_id, message_id)   # [archive_store]\
 STREAM_HEAD = "async def stream(chat_id: int, message_id: int, request: Request,"
 
 BLOCK = r'''# ── [archive_store] סרטונים נבחרים ב-archive.org, מוגשים דרך הקישור שלנו ──────
+# [archive_store.2] העלאה בחלקים במקביל · שימוש חוזר בקובץ שכבר הורד
 ARCHIVE_FILE = DATA_DIR / "archive_store.json"
 ARCHIVE_KEYS_FILE = DATA_DIR / "archive_keys.json"
 ARCHIVE_TMP = Path(os.environ.get("ARCHIVE_TMP", str(DATA_DIR / "archive_tmp")))
@@ -149,6 +151,76 @@ def _archive_ident(e, chat, msg):
     return f"zovex-ai-{base}-{h}"
 
 
+ARCHIVE_PART = 32 << 20                 # [archive_store.2] חלק בהעלאה מקבילית
+ARCHIVE_PAR = int(os.environ.get("ARCHIVE_PAR", "8"))
+
+
+async def _archive_multipart(c, keys, it, tmpf, size, fname, meta):
+    """[archive_store.2] העלאה בחלקים במקביל (S3 multipart). חיבור בודד ל-archive.org
+    איטי מאוד; כמה חיבורים במקביל מכפילים את המהירות. כל כשל → False,
+    והקורא עובר להעלאה הרגילה בחיבור אחד."""
+    base = f"{ARCHIVE_S3}/{it['identifier']}/{fname}"
+    auth = {"authorization": f"LOW {keys[0]}:{keys[1]}"}
+    try:
+        r = await c.post(base + "?uploads", headers={**auth, **meta, "Content-Type": it["mime"]},
+                         timeout=httpx.Timeout(60.0, read=120.0))
+        m = re.search(r"<UploadId>([^<]+)</UploadId>", r.text or "")
+        if r.status_code not in (200, 201) or not m:
+            log.warning("archive: multipart לא נתמך (%s) — חיבור אחד", r.status_code)
+            return False
+    except Exception as e:
+        log.warning("archive: multipart init נכשל (%s) — חיבור אחד", type(e).__name__)
+        return False
+    uid = m.group(1)
+    q_uid = quote(uid, safe="")
+    n = (size + ARCHIVE_PART - 1) // ARCHIVE_PART
+    etags = {}
+    done = {"b": 0}
+    sem = asyncio.Semaphore(max(1, ARCHIVE_PAR))
+
+    async def one(i):
+        async with sem:
+            off = i * ARCHIVE_PART
+            ln = min(ARCHIVE_PART, size - off)
+            with open(tmpf, "rb") as f:
+                f.seek(off)
+                data = f.read(ln)
+            for att in range(5):
+                try:
+                    rr = await c.put(f"{base}?partNumber={i + 1}&uploadId={q_uid}", content=data,
+                                     headers={**auth, "Content-Length": str(ln)},
+                                     timeout=httpx.Timeout(60.0, read=900.0, write=900.0))
+                    if rr.status_code in (200, 201) and rr.headers.get("ETag"):
+                        etags[i + 1] = rr.headers["ETag"]
+                        done["b"] += ln
+                        it["progress"] = int(done["b"] * 100 / max(1, size))
+                        return
+                    wait = 30 if rr.status_code == 503 else 5 * (att + 1)
+                except Exception:
+                    wait = 5 * (att + 1)
+                await asyncio.sleep(wait)
+            raise RuntimeError(f"חלק {i + 1} נכשל")
+
+    try:
+        await asyncio.gather(*(one(i) for i in range(n)))
+        body = "<CompleteMultipartUpload>" + "".join(
+            f"<Part><PartNumber>{k}</PartNumber><ETag>{etags[k]}</ETag></Part>"
+            for k in sorted(etags)) + "</CompleteMultipartUpload>"
+        r = await c.post(f"{base}?uploadId={q_uid}", content=body.encode(),
+                         headers={**auth, "Content-Type": "application/xml"},
+                         timeout=httpx.Timeout(60.0, read=1800.0))
+        if r.status_code in (200, 201) and "<Error>" not in (r.text or ""):
+            return True
+        log.warning("archive: multipart complete החזיר %s: %s", r.status_code, (r.text or "")[:200])
+    except Exception as e:
+        log.warning("archive: multipart נכשל (%s) — חיבור אחד", e)
+    try:
+        await c.delete(f"{base}?uploadId={q_uid}", headers=auth)
+    except Exception:
+        pass
+    return False
+
+
 async def _archive_job(key):
     it = _archive["items"][key]
     keys = _archive_keys()
@@ -157,6 +229,12 @@ async def _archive_job(key):
     chat, msg = (int(x) for x in key.split(":"))
     ARCHIVE_TMP.mkdir(parents=True, exist_ok=True)
     tmpf = ARCHIVE_TMP / f"{chat}_{msg}.part"
+    for old in ARCHIVE_TMP.glob("*.part"):           # [archive_store.2] שאריות של עבודות אחרות
+        if old != tmpf:
+            try:
+                old.unlink()
+            except Exception:
+                pass
     try:
         # 1. הורדה מטלגרם דרך /stream המקומי (בריכת הבוטים, עם חתימה פנימית)
         it.update(status="מוריד", progress=0, error="")
@@ -176,12 +254,15 @@ async def _archive_job(key):
                 raise RuntimeError("אין מספיק מקום בדיסק")
             it["mime"] = (r.headers.get("Content-Type") or "video/mp4").split(";")[0]
             got = 0
-            with open(tmpf, "wb") as f:
-                async for ch in r.aiter_bytes(1 << 20):
-                    f.write(ch)
-                    got += len(ch)
-                    if size:
-                        it["progress"] = int(got * 100 / size)
+            if size and tmpf.exists() and tmpf.stat().st_size == size:
+                got = size                            # [archive_store.2] כבר הורד בניסיון קודם
+            else:
+                with open(tmpf, "wb") as f:
+                    async for ch in r.aiter_bytes(1 << 20):
+                        f.write(ch)
+                        got += len(ch)
+                        if size:
+                            it["progress"] = int(got * 100 / size)
         if size and got != size:
             raise RuntimeError(f"הורדה חלקית ({got}/{size})")
         size = got
@@ -203,6 +284,17 @@ async def _archive_job(key):
                     sent += len(b)
                     it["progress"] = int(sent * 100 / max(1, size))
                     yield b
+        meta = {
+            "x-amz-auto-make-bucket": "1",
+            "x-archive-meta-mediatype": "movies",
+            "x-archive-meta01-collection": "opensource_movies",
+            "x-archive-meta-title": "uri(" + quote(title) + ")",
+            "x-archive-meta-description": "uri(" + quote("AI-generated video") + ")",
+            "x-archive-meta-subject": "AI-generated",
+            "x-archive-size-hint": str(size),
+            "x-archive-queue-derive": "0",
+        }
+        mp_ok = await _archive_multipart(c, keys, it, tmpf, size, fname, meta)
         hdrs = {
             "authorization": f"LOW {keys[0]}:{keys[1]}",
             "x-amz-auto-make-bucket": "1",
@@ -216,10 +308,12 @@ async def _archive_job(key):
             "Content-Length": str(size),
             "Content-Type": it["mime"],
         }
-        r = await c.put(f"{ARCHIVE_S3}/{it['identifier']}/{fname}", content=feed(), headers=hdrs,
-                        timeout=httpx.Timeout(60.0, read=3600.0, write=3600.0))
-        if r.status_code not in (200, 201):
-            raise RuntimeError(f"archive.org החזיר {r.status_code}: {r.text[:200]}")
+        if not mp_ok:
+            it["progress"] = 0
+            r = await c.put(f"{ARCHIVE_S3}/{it['identifier']}/{fname}", content=feed(), headers=hdrs,
+                            timeout=httpx.Timeout(60.0, read=3600.0, write=3600.0))
+            if r.status_code not in (200, 201):
+                raise RuntimeError(f"archive.org החזיר {r.status_code}: {r.text[:200]}")
         it["url"] = f"{ARCHIVE_DL}/{it['identifier']}/{fname}"
         # 3. מוודאים שהקובץ באמת זמין לפני שמעבירים אליו צופים
         it.update(status="בודק זמינות", progress=100)
@@ -240,10 +334,11 @@ async def _archive_job(key):
         it.update(status="❌ שגיאה", error=f"{type(e).__name__}: {e}"[:300])
         log.warning("archive: %s נכשל — %s", key, e)
     finally:
-        try:
-            tmpf.unlink()
-        except Exception:
-            pass
+        if not str(it.get("status", "")).startswith("❌"):   # בכשל — נשאר, לחיסכון בהורדה
+            try:
+                tmpf.unlink()
+            except Exception:
+                pass
         _archive_save()
 
 
@@ -386,6 +481,11 @@ def apply(src):
     if MARKER in src:
         print("✓ כבר מותקן")
         return src
+    if OLD_MARKER in src:                     # גרסה 1 מותקנת: מחליפים רק את הבלוק
+        i = src.index("# ── [archive_store]")
+        out = src[:i] + BLOCK + src[src.index(ANCHOR, i):]
+        compile(out, "main.py", "exec")
+        return out
     assert src.count(ANCHOR) == 1, "נקודת העיגון לא נמצאה (ניהול ערוצי אחסון)"
     for need in ("class PoolPwReq", "def check_panel_password", "def load_content",
                  "def _stream_sig", "SIGN_TTL", "CORS_MEDIA", "import httpx"):
@@ -405,7 +505,7 @@ def main():
     src = open(PATH, encoding="utf-8").read()
     bak = PATH + ".bak_archive"
     if arg == "--revert":
-        if MARKER not in src:
+        if OLD_MARKER not in src:
             print("אין מה לשחזר"); return 0
         out = src.replace(HOOK_NEW, HOOK_OLD)
         i = out.index("# ── [archive_store]")
