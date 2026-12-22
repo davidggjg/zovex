@@ -1036,7 +1036,7 @@ function NextEpisodeButton({ videoRef, onNext, label, videoReady }) {
 
 // ─── Controls wrapper (auto-hide) ─────────────────────────────
 // FIX: לחיצה על כל מקום במסך (לא רק ה-div) מפעילה/מעצירה + מציגה כפתורים
-function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, isLive = false, videoReady, onNextEpisode, nextEpisodeLabel, knownDuration = 0 }) {
+function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, isLive = false, videoReady, onNextEpisode, nextEpisodeLabel, knownDuration = 0, loading = false }) {
   const [visible, setVisible] = useState(true);
   // תפריט פתוח (מהירות הפעלה) מחזיק את הפקדים על המסך. בלעדיו הטיימר
   // של 3.5 שניות היה מכבה את הסרגל בדיוק כשפותחים את ההגדרות, והיה צריך
@@ -1119,7 +1119,8 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
           </button>
         )}
         {/* play/pause */}
-        <button onClick={togglePlay} style={playBtn}>
+        {/* [one_spinner] בזמן טעינה הגלגל תופס את מקום הכפתור — לא שניהם יחד */}
+        <button onClick={togglePlay} style={{ ...playBtn, visibility: loading ? "hidden" : "visible" }}>
           {playing
             ? <svg width="34" height="34" viewBox="0 0 28 28" fill="white"><rect x="3" y="3" width="8" height="22" rx="2"/><rect x="17" y="3" width="8" height="22" rx="2"/></svg>
             : <svg width="34" height="34" viewBox="0 0 28 28" fill="white"><polygon points="5,2 26,14 5,26"/></svg>
@@ -1132,6 +1133,11 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
           </button>
         )}
       </div>
+      {loading && (
+        <div style={{ position: "absolute", top: "50%", left: "50%", width: 56, height: 56, margin: "-28px 0 0 -28px", zIndex: 21, pointerEvents: "none" }}>
+          <div style={{ width: 56, height: 56, boxSizing: "border-box", border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #2f7dfb", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
+        </div>
+      )}
 
       <BottomBar videoRef={videoRef} onSkip={onSkip} visible={visible} isLive={isLive} videoReady={videoReady}
         menuOpen={menuOpen} setMenuOpen={setMenuOpen} knownDuration={knownDuration} />
@@ -1487,11 +1493,10 @@ function DirectVideoPlayer({ src, movie, onClose, startTime = 0, onProgress, onN
     <div style={{ flex: 1, position: "relative", background: "#000", minHeight: 0 }}>
       {loading && (
         <div style={{ position: "absolute", inset: 0, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", background: "#000" }}>
-          <div style={{ width: 44, height: 44, border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #2f7dfb", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
         </div>
       )}
       <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-      <ControlsLayer videoRef={videoElRef} title={movie.title} episode={movie.episode_title ? `פרק ${movie.episode_number} - ${movie.episode_title}` : movie.episode_number ? `פרק ${movie.episode_number}` : null} onClose={onClose} onSkip={handleSkip} skipAnim={skipAnim} videoReady={videoReady} onNextEpisode={onNextEpisode} nextEpisodeLabel={nextEpisodeLabel} />
+      <ControlsLayer videoRef={videoElRef} title={movie.title} episode={movie.episode_title ? `פרק ${movie.episode_number} - ${movie.episode_title}` : movie.episode_number ? `פרק ${movie.episode_number}` : null} onClose={onClose} onSkip={handleSkip} skipAnim={skipAnim} videoReady={videoReady} onNextEpisode={onNextEpisode} nextEpisodeLabel={nextEpisodeLabel} loading={loading} />
     </div>
   );
 }
@@ -1570,7 +1575,6 @@ function TsPlayer({ src, movie, onClose }) {
     <div style={{ flex: 1, position: "relative", background: "#000", minHeight: 0 }}>
       {loading && !error && (
         <div style={{ position: "absolute", inset: 0, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", background: "#000" }}>
-          <div style={{ width: 44, height: 44, border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #2f7dfb", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
         </div>
       )}
       {error && (
@@ -1579,7 +1583,7 @@ function TsPlayer({ src, movie, onClose }) {
         </div>
       )}
       <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-      <ControlsLayer videoRef={videoElRef} title={movie.title} episode={null} onClose={onClose} onSkip={() => {}} skipAnim={null} isLive videoReady={videoReady} />
+      <ControlsLayer videoRef={videoElRef} title={movie.title} episode={null} onClose={onClose} onSkip={() => {}} skipAnim={null} isLive videoReady={videoReady} loading={loading && !error} />
     </div>
   );
 }
@@ -1904,11 +1908,10 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
     <div style={{ flex: 1, position: "relative", background: "#000", minHeight: 0 }}>
       {loading && (
         <div style={{ position: "absolute", inset: 0, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", background: "#000" }}>
-          <div style={{ width: 44, height: 44, border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #2f7dfb", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
         </div>
       )}
       <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-      <ControlsLayer videoRef={videoElRef} title={movie.title} episode={movie.episode_title ? `פרק ${movie.episode_number} - ${movie.episode_title}` : movie.episode_number ? `פרק ${movie.episode_number}` : null} onClose={onClose} onSkip={handleSkip} skipAnim={skipAnim} isLive={isLive} videoReady={videoReady} onNextEpisode={onNextEpisode} nextEpisodeLabel={nextEpisodeLabel} knownDuration={knownDuration} />
+      <ControlsLayer videoRef={videoElRef} title={movie.title} episode={movie.episode_title ? `פרק ${movie.episode_number} - ${movie.episode_title}` : movie.episode_number ? `פרק ${movie.episode_number}` : null} onClose={onClose} onSkip={handleSkip} skipAnim={skipAnim} isLive={isLive} videoReady={videoReady} onNextEpisode={onNextEpisode} nextEpisodeLabel={nextEpisodeLabel} knownDuration={knownDuration} loading={loading} />
     </div>
   );
 }
