@@ -1,5 +1,6 @@
 import { ArrowRight, Play, Bell, BellRing } from "lucide-react";
 import { useEffect, useState } from "react";
+import { colors, btnMetal, btnGhost, roundBtn } from "@/theme/tokens";
 
 // ── דף ערוץ שידור חי ─────────────────────────────────────────────────────
 // אותו מבנה כמו דף סרט: תמונה למעלה, שם, כפתור צפייה — ומתחת לוח השידורים
@@ -73,26 +74,29 @@ export default function LiveTV({ channel, onPlay, onClose }) {
   const title = channel?.title || channel?.name || "שידור חי";
 
   return (
-    <div style={{ background: "#111", minHeight: "100vh", direction: "rtl", fontFamily: "Arial, sans-serif", color: "#fff" }}>
-      <button onClick={onClose} aria-label="חזרה"
-        style={{ position: "fixed", top: 15, right: 15, zIndex: 100, background: "rgba(0,0,0,.7)", border: "none", color: "#fff", borderRadius: "50%", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+    <div className="zv-page" style={{ background: colors.bg, minHeight: "100vh", direction: "rtl", color: colors.text, position: "relative" }}>
+      <button onClick={onClose} aria-label="חזרה" style={{ ...roundBtn, position: "fixed", top: 16, right: 16, zIndex: 100 }}>
         <ArrowRight size={22} />
       </button>
 
       {/* תמונת הערוץ */}
-      <div style={{ position: "relative" }}>
-        {channel?.thumbnail_url
-          ? <img src={channel.thumbnail_url} alt="" onError={e => { e.target.style.display = "none"; }}
-              style={{ width: "100%", height: "55vw", maxHeight: 380, objectFit: "cover", display: "block" }} />
-          : <div style={{ width: "100%", height: "40vw", maxHeight: 240, background: "linear-gradient(135deg,#2a2a2a,#111)" }} />}
-        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 130, background: "linear-gradient(transparent,#111)" }} />
+      <div style={{ position: "relative", height: "min(62vw, 340px)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
+                    background: "radial-gradient(90% 90% at 50% 0%, rgba(194,10,18,0.32), transparent 72%)" }}>
+        {channel?.thumbnail_url && <>
+          <img src={channel.thumbnail_url} alt="" aria-hidden="true" onError={e => { e.target.style.display = "none"; }}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(40px)", transform: "scale(1.3)", opacity: 0.35 }} />
+          {/* הלוגו שלם, על אריח מעוגל: לוגו של ערוץ אינו תמונת רקע */}
+          <img src={channel.thumbnail_url} alt="" onError={e => { e.target.style.display = "none"; }}
+              style={{ position: "relative", height: "58%", width: "auto", maxWidth: "62%", objectFit: "contain", display: "block", borderRadius: 30, marginTop: 20, boxShadow: "0 24px 44px -14px #000" }} />
+        </>}
+        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 110, background: `linear-gradient(transparent, ${colors.bg})` }} />
       </div>
 
-      <div style={{ padding: 20 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 900, margin: "0 0 8px" }}>{title}</h1>
+      <div style={{ position: "relative", padding: "0 20px 40px", maxWidth: 820, margin: "0 auto" }}>
+        <h1 style={{ fontSize: "clamp(30px, 8vw, 46px)", fontWeight: 800, lineHeight: 1.12, letterSpacing: "-0.02em", margin: "0 0 10px" }}>{title}</h1>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14, alignItems: "center" }}>
-          <span style={{ background: "#e50914", color: "#fff", padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span style={{ background: colors.primary, color: "#fff", padding: "5px 14px", borderRadius: 99, fontSize: 13, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#fff", display: "inline-block" }} />
             שידור חי
           </span>
@@ -100,25 +104,25 @@ export default function LiveTV({ channel, onPlay, onClose }) {
 
         {/* מה משודר עכשיו */}
         {current && (
-          <div style={{ margin: "0 0 18px" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "#ddd", marginBottom: 6 }}>עכשיו משודר 📺</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: "#fff" }}>{current.title}</div>
-            <div style={{ fontSize: 13, color: "#e50914", marginTop: 3 }}>
+          <div style={{ margin: "0 0 18px", background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: 26, padding: "16px 20px" }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: colors.textSecondary, marginBottom: 4 }}>עכשיו משודר</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: colors.text }}>{current.title}</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: colors.primaryHi, marginTop: 3 }}>
               {fmt(current.start)} – {fmt(current.end)}
             </div>
-            {current.desc && <p style={{ fontSize: 14, lineHeight: 1.8, color: "#bbb", margin: "8px 0 0" }}>{current.desc}</p>}
+            {current.desc && <p style={{ fontSize: 14.5, lineHeight: 1.7, color: colors.textSecondary, margin: "8px 0 0" }}>{current.desc}</p>}
           </div>
         )}
 
         <button onClick={() => onPlay(channel)}
-          style={{ width: "100%", background: "#e50914", color: "#fff", border: "none", padding: 16, fontSize: 17, fontWeight: "bold", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, cursor: "pointer" }}>
-          <Play fill="white" size={20} /> צפה בשידור החי
+          style={{ ...btnMetal, width: "100%", padding: 17, fontSize: 17, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, cursor: "pointer" }}>
+          <Play fill={colors.playRed} color={colors.playRed} size={20} /> צפה בשידור החי
         </button>
 
         {/* לוח השידורים של הערוץ — רק אם יש */}
         {upcoming.length > 0 && (
           <div style={{ marginTop: 26 }}>
-            <div style={{ fontSize: 14, fontWeight: 900, marginBottom: 12 }}>לוח שידורים</div>
+            <div style={{ fontSize: 19, fontWeight: 700, marginBottom: 12 }}>לוח שידורים</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {upcoming.slice(0, 40).map((p, i) => {
                 const isNow = current && p.start === current.start;
@@ -126,21 +130,21 @@ export default function LiveTV({ channel, onPlay, onClose }) {
                 const done = reminded[key];
                 return (
                   <div key={key}
-                    style={{ display: "flex", gap: 12, alignItems: "center", background: isNow ? "rgba(229,9,20,.12)" : "#1a1a1a", borderRadius: 12, padding: 10, border: "1px solid " + (isNow ? "#e50914" : "#2a2a2a") }}>
-                    <span style={{ fontVariantNumeric: "tabular-nums", color: isNow ? "#e50914" : "#888", fontWeight: 800, fontSize: 14, width: 46, flexShrink: 0, textAlign: "center" }}>
+                    style={{ display: "flex", gap: 12, alignItems: "center", background: isNow ? "rgba(224,16,25,0.12)" : colors.surface, borderRadius: 24, padding: "12px 18px", border: "1px solid " + (isNow ? "rgba(224,16,25,0.7)" : colors.border) }}>
+                    <span style={{ fontVariantNumeric: "tabular-nums", color: isNow ? colors.primaryHi : colors.silver, fontWeight: 800, fontSize: 15, width: 48, flexShrink: 0, textAlign: "center" }}>
                       {fmt(p.start)}
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: isNow ? 800 : 700, color: "#fff" }}>{p.title || "—"}</div>
-                      {p.desc && <div style={{ fontSize: 12, color: "#888", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.desc}</div>}
+                      <div style={{ fontSize: 15, fontWeight: isNow ? 800 : 700, color: colors.text }}>{p.title || "—"}</div>
+                      {p.desc && <div style={{ fontSize: 13, color: colors.textMuted, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.desc}</div>}
                     </div>
                     {isNow
-                      ? <span style={{ color: "#e50914", fontSize: 12, fontWeight: 800, flexShrink: 0 }}>● עכשיו</span>
+                      ? <span style={{ color: colors.primaryHi, fontSize: 13, fontWeight: 800, flexShrink: 0 }}>● עכשיו</span>
                       : !inApp() ? null
                       : <button
                           onClick={() => { if (remind(p, title)) setReminded(s => ({ ...s, [key]: true })); }}
                           title="הזכר לי כשמתחיל"
-                          style={{ background: done ? "#e50914" : "transparent", color: "#fff", border: "1px solid " + (done ? "#e50914" : "#444"), borderRadius: 8, padding: "6px 10px", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                          style={{ ...btnGhost, background: done ? colors.primary : "transparent", color: "#fff", border: "1px solid " + (done ? colors.primary : colors.glassBorder), padding: "8px 14px", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
                           {done ? <BellRing size={13} /> : <Bell size={13} />}
                           {done ? "יזכיר" : "הזכר לי"}
                         </button>}

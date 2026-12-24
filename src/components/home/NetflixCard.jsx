@@ -59,7 +59,7 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
         {item.thumbnail_url ? (
           <img src={item.thumbnail_url} alt={title} loading="lazy" decoding="async"
                style={{ width: "100%", height: "100%", display: "block",
-                        objectFit: isLive ? "contain" : "cover", padding: isLive ? 8 : 0 }}
+                        objectFit: isLive ? "contain" : "cover", padding: isLive ? 14 : 0 }}
                onError={e => e.target.style.display = "none"} />
         ) : (
           <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center",
@@ -68,7 +68,7 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
         {isLive && (
           <div style={{ position: "absolute", top: 8, right: 8, background: colors.primary,
                         border: `1px solid ${colors.primaryHi}`, borderRadius: radius.pill,
-                        padding: "3px 8px", fontSize: 10, color: "#fff", fontWeight: 800,
+                        padding: "3px 9px", fontSize: 10.5, color: "#fff", fontWeight: 800,
                         display: "flex", alignItems: "center", gap: 4, lineHeight: 1.2 }}>
             <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#fff",
                            display: "inline-block", animation: "livePulseDot 1.4s ease-in-out infinite" }} />
@@ -76,18 +76,18 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
           </div>
         )}
         {epLabel && (
-          <div style={{ position: "absolute", bottom: 6, left: 6, right: 6, textAlign: "center",
-                        background: "rgba(0,0,0,0.72)", borderRadius: 6, padding: "3px 4px",
-                        fontSize: 10, color: "#fff", fontWeight: 800, overflow: "hidden",
+          <div style={{ position: "absolute", bottom: 9, right: 9, maxWidth: "calc(100% - 18px)", textAlign: "center",
+                        background: "rgba(8,8,10,0.84)", borderRadius: radius.pill, padding: "3px 10px",
+                        fontSize: 11, color: "#fff", fontWeight: 800, overflow: "hidden",
                         textOverflow: "ellipsis", whiteSpace: "nowrap",
-                        marginBottom: resume ? 4 : 0 }}>
+                        marginBottom: resume ? 11 : 0 }}>
             {epLabel}
           </div>
         )}
         {resume && (
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3,
-                        background: "rgba(255,255,255,0.25)" }}>
-            <div style={{ height: "100%", width: `${resume.pct}%`, background: colors.primary }} />
+          <div style={{ position: "absolute", left: 12, right: 12, bottom: 9, height: 4,
+                        borderRadius: 9, overflow: "hidden", background: "rgba(255,255,255,0.3)" }}>
+            <div style={{ height: "100%", width: `${resume.pct}%`, background: colors.primary, borderRadius: 9 }} />
           </div>
         )}
       </div>
@@ -100,11 +100,11 @@ function NetflixCard({ item, isSer, isLive, onClick, cardW, cardH }) {
         </div>
         <div style={{ height: META_H, display: "flex", alignItems: "center", gap: 6,
                       paddingInline: 2, direction: "rtl" }}>
-          <span style={{ color: colors.textMuted, fontSize: 11, fontWeight: 600,
+          <span style={{ color: colors.textMuted, fontSize: 11.5, fontWeight: 600,
                          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {metaOf(item, isSer, isLive)}
           </span>
-          {rate > 0 && <span style={{ color: "#FFC02E", fontSize: 11, fontWeight: 800 }}>★ {rate.toFixed(1)}</span>}
+          {rate > 0 && <span style={{ color: colors.text, fontSize: 11.5, fontWeight: 800 }}><span style={{ color: colors.primaryHi }}>★</span> {rate.toFixed(1)}</span>}
         </div>
       </div>
     </a>
@@ -149,7 +149,7 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
 
   const scroll = (dir) => {
     if (!rowRef.current) return;
-    const amount = cardW * 3 + 24;
+    const amount = cardW * 3 + 30;
     rowRef.current.scrollBy({ left: dir === "right" ? -amount : amount, behavior: "smooth" });
   };
 
@@ -182,7 +182,7 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
       <div style={{ padding: "0 14px", marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           {isLiveRow && <span style={{ width: 9, height: 9, borderRadius: "50%", background: colors.primary, flexShrink: 0, animation: "livePulseDot 1.4s ease-in-out infinite" }} />}
-          <h2 className="zv-row__title" style={{ fontSize: 20, fontWeight: 800, color: colors.text, margin: 0, letterSpacing: "0.2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h2>
+          <h2 className="zv-row__title" style={{ fontSize: isDesktop ? 22 : 20, fontWeight: 700, color: colors.text, margin: 0, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h2>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {onSeeAll && (
@@ -198,7 +198,7 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
         </div>
       </div>
       {/* הcarousel */}
-      <div ref={rowRef} onScroll={handleScroll} className="zv-row__list" style={{ display: "flex", gap: 6, overflowX: "auto", scrollbarWidth: "none", msOverflowStyle: "none", padding: "4px 13px 10px", direction: "ltr", scrollSnapType: "x proximity", overscrollBehaviorX: "contain" }}>
+      <div ref={rowRef} onScroll={handleScroll} className="zv-row__list" style={{ display: "flex", gap: 10, overflowX: "auto", scrollbarWidth: "none", msOverflowStyle: "none", padding: "4px 13px 10px", direction: "ltr", scrollSnapType: "x proximity", overscrollBehaviorX: "contain" }}>
         {visibleItems.map((item) => {
           const isSer = !!item.episodes;
           const isLive = !!item.is_live;
@@ -235,7 +235,7 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
               border: "1px solid rgba(255,255,255,0.14)",
             }}>›</span>
             <span style={{ fontSize: 13, fontWeight: 800 }}>ראה הכל</span>
-            <span style={{ fontSize: 11, color: "#999" }}>{items.length} פריטים</span>
+            <span style={{ fontSize: 12, color: colors.textSecondary }}>{items.length} פריטים</span>
           </button>
         )}
       </div>

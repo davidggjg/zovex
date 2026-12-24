@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X, ArrowRight } from "lucide-react";
-import { colors, radius, glass, glassFloating, depth } from "@/theme/tokens";
+import { colors, radius, glass, glassFloating, depth, chip } from "@/theme/tokens";
 import { NetflixCard } from "./NetflixCard";
 import AuroraBackdrop from "./AuroraBackdrop";
 
@@ -25,16 +25,8 @@ import AuroraBackdrop from "./AuroraBackdrop";
 // מחזיר 167 כרטיסים זהים במקום סדרה אחת.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// צ'יפ סינון כמו במסך החיפוש של האפליקציה: גלולה עם קו בצבע border,
-// והנבחר מלא באדום המותג עם טקסט לבן.
-const CHIP = (on) => ({
-  borderRadius: radius.pill, padding: "8px 18px", cursor: "pointer",
-  fontFamily: "inherit", fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0,
-  background: on ? colors.primary : "transparent",
-  border: `1px solid ${on ? colors.primary : colors.border}`,
-  color: on ? "#fff" : colors.textSecondary,
-  transition: "background-color 120ms ease, border-color 120ms ease",
-});
+// צ'יפ סינון: גלולה כהה, והנבחר כסוף כמו הכפתורים הראשיים.
+const CHIP = chip;
 
 // עשורים ולא שנים בודדות, כמו באפליקציה: עשרות צ'יפים של שנה אחת הם
 // שורה שאף אחד לא גולל עד סופה.
@@ -54,13 +46,14 @@ const inDecade = (y, d) => {
 };
 
 export default function SearchPage({ movies, seriesMap, liveChannels, onClose,
-                                     handleItemClick, initialTerm = "" }) {
+                                     handleItemClick, initialTerm = "", focusKey = 1 }) {
   const [term, setTerm] = useState(initialTerm);
   const [kind, setKind] = useState("all");      // all | movie | series | live
   const [year, setYear] = useState("");
   const inputRef = useRef(null);
 
-  useEffect(() => { inputRef.current?.focus(); }, []);
+  // focusKey: כשהחיפוש הוא לשונית, המקלדת נפתחת רק בלחיצה עליה ולא בהחלקה
+  useEffect(() => { if (focusKey) inputRef.current?.focus({ preventScroll: true }); }, [focusKey]);
 
   const years = useMemo(() => {
     const set = new Set();
@@ -102,14 +95,15 @@ export default function SearchPage({ movies, seriesMap, liveChannels, onClose,
   const empty = !term.trim() && !year && kind === "all";
 
   return (
-    <div dir="rtl" style={{ minHeight: "100vh", background: colors.bg, paddingBottom: 110,
+    <div dir="rtl" style={{ minHeight: "100vh", background: colors.bg, paddingBottom: 124,
                             position: "relative", isolation: "isolate" }}>
       <AuroraBackdrop height={300} />
-      <div style={{ position: "relative", zIndex: 2, padding: "14px 14px 6px", maxWidth: 1400, margin: "0 auto" }}>
+      <div style={{ position: "relative", zIndex: 2, padding: "16px 16px 6px", maxWidth: 1400, margin: "0 auto" }}>
+        <h2 style={{ fontSize: 28, fontWeight: 800, margin: "2px 2px 14px", color: colors.text }}>חיפוש</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 9,
-                        background: colors.glass, border: `1px solid ${colors.glassBorder}`,
-                        borderRadius: radius.pill, padding: "10px 16px" }}>
+                        background: colors.glass, border: `1px solid ${term ? colors.primary : colors.glassBorder}`,
+                        borderRadius: radius.pill, padding: "12px 18px" }}>
             <Search size={17} color={colors.textMuted} />
             <input ref={inputRef} value={term} onChange={(e) => setTerm(e.target.value)}
               placeholder="מה בא לך לצפות בו?" aria-label="חיפוש"
@@ -123,8 +117,8 @@ export default function SearchPage({ movies, seriesMap, liveChannels, onClose,
             )}
           </div>
           <button onClick={onClose} aria-label="סגור"
-            style={{ background: "none", border: "none", width: 40, height: 40, cursor: "pointer",
-                     color: colors.text, fontSize: 22, fontWeight: 700, flexShrink: 0,
+            style={{ background: colors.glass, border: `1px solid ${colors.glassBorder}`, borderRadius: "50%", width: 48, height: 48, cursor: "pointer",
+                     color: colors.text, fontSize: 17, fontWeight: 700, flexShrink: 0,
                      display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
         </div>
 
@@ -143,13 +137,13 @@ export default function SearchPage({ movies, seriesMap, liveChannels, onClose,
           ))}
         </div>
 
-        <div style={{ padding: "12px 2px 0", color: colors.textMuted, fontSize: 12.5 }}>
+        <div style={{ padding: "14px 4px 0", color: colors.textSecondary, fontSize: 13, fontWeight: 600 }}>
           {empty ? "עיון בכל התוכן" : `${results.length}${results.length >= 120 ? "+" : ""} תוצאות`}
         </div>
       </div>
 
-      <div className="zv-sgrid" style={{ position: "relative", zIndex: 1, display: "grid", columnGap: 10, rowGap: 6,
-                    padding: "10px 8px", maxWidth: 1400, margin: "0 auto" }}>
+      <div className="zv-sgrid" style={{ position: "relative", zIndex: 1, display: "grid", columnGap: 10, rowGap: 8,
+                    padding: "10px 14px", maxWidth: 1400, margin: "0 auto" }}>
         {results.map((m) => {
           const isSer = !!(m.episodes || m.name);
           return (

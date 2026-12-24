@@ -1,4 +1,4 @@
-import { colors, radius } from "@/theme/tokens";
+import { colors, radius, rim, metal, flare } from "@/theme/tokens";
 import { getLanguage, setLanguage } from "../../i18n";
 import ZvIcon from "./ZvIcons";
 
@@ -23,11 +23,11 @@ function Row({ icon, label, hint, onClick, href, external, danger, last, value }
   const inner = (
     <>
       <span className="zv-prow__icon" style={{ color: danger ? colors.primaryHi : colors.textSecondary,
-             background: danger ? "rgba(229,9,36,0.12)" : "rgba(255,255,255,0.06)" }}>
+             background: danger ? "rgba(224,16,25,0.14)" : "rgba(255,255,255,0.06)" }}>
         <ZvIcon name={icon} size={20} />
       </span>
       <span style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
-        <span style={{ display: "block", fontSize: 15, fontWeight: 600,
+        <span style={{ display: "block", fontSize: 15.5, fontWeight: 700,
                        color: danger ? colors.primaryHi : colors.text }}>{label}</span>
         {!!hint && <span style={{ display: "block", fontSize: 12, color: colors.textMuted, marginTop: 2 }}>{hint}</span>}
       </span>
@@ -42,13 +42,25 @@ function Row({ icon, label, hint, onClick, href, external, danger, last, value }
     : <button type="button" className="zv-prow" onClick={onClick} style={style}>{inner}</button>;
 }
 
+const Head = ({ children }) => (
+  <div style={{ color: colors.text, fontSize: 16, fontWeight: 800, textAlign: "right", margin: "24px 6px 11px" }}>{children}</div>
+);
+
 const Section = ({ title, children }) => (
   <>
-    <div style={{ color: colors.textMuted, fontSize: 12, fontWeight: 700, textAlign: "right",
-                  margin: "22px 4px 8px 0" }}>{title}</div>
-    <div style={{ background: colors.surfaceElevated, borderRadius: 14, overflow: "hidden",
+    <Head>{title}</Head>
+    <div style={{ background: colors.surface, borderRadius: 26, overflow: "hidden",
                   border: `1px solid ${colors.glassBorder}` }}>{children}</div>
   </>
+);
+
+/** ריבוע גדול לדברים שנכנסים אליהם הכי הרבה. */
+const Tile = ({ icon, label, hint, onClick }) => (
+  <button type="button" className="zv-tile" onClick={onClick}>
+    <span><ZvIcon name={icon} size={24} /></span>
+    <b>{label}</b>
+    {!!hint && <small>{hint}</small>}
+  </button>
 );
 
 export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
@@ -59,34 +71,35 @@ export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
 
   return (
     <div dir="rtl" style={{ position: "relative", zIndex: 2, maxWidth: 720, margin: "0 auto",
-                            padding: "6px 16px 40px", animation: "zvPageIn 260ms cubic-bezier(0.22,1,0.36,1)" }}>
+                            padding: "6px 16px 24px", animation: "zvPageIn 260ms cubic-bezier(0.22,1,0.36,1)" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
                     margin: "4px 2px 14px" }}>
-        <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: colors.text }}>פרופיל</h2>
+        <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: colors.text }}>פרופיל</h2>
         <button type="button" onClick={onClose} aria-label="חזרה לדף הבית" className="zv-prow__back">
           <ZvIcon name="home" size={20} />
         </button>
       </div>
 
       {/* כרטיס עליון */}
-      <div style={{ background: colors.surfaceElevated, borderRadius: 14, overflow: "hidden",
+      <div style={{ background: colors.surfaceElevated, borderRadius: 26, overflow: "hidden",
                     border: `1px solid ${colors.glassBorder}`, position: "relative" }}>
+        <div aria-hidden="true" style={{ position: "absolute", top: 0, left: "30%", right: "30%", height: 3, background: flare }} />
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none",
-          background: "radial-gradient(120% 140% at 100% 0%, rgba(229,9,36,0.22) 0%, rgba(107,44,245,0.12) 45%, rgba(0,0,0,0) 75%)" }} />
-        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 14, padding: 18 }}>
+          background: "radial-gradient(120% 120% at 50% -10%, rgba(194,10,18,0.42) 0%, rgba(194,10,18,0.1) 48%, rgba(0,0,0,0) 75%)" }} />
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 12, padding: "26px 18px 20px" }}>
           {user?.picture ? (
-            <img src={user.picture} alt="" style={{ width: 56, height: 56, borderRadius: 28, flexShrink: 0,
-                 boxShadow: `0 0 0 2px ${colors.bg}, 0 0 0 4px ${colors.primary}` }}
+            <img src={user.picture} alt="" style={{ width: 92, height: 92, borderRadius: 46, flexShrink: 0, padding: 3, objectFit: "cover", background: rim }}
                  onError={e => { e.target.style.display = "none"; }} />
           ) : (
-            <span style={{ width: 56, height: 56, borderRadius: 28, flexShrink: 0, background: colors.primary,
+            <span style={{ width: 92, height: 92, borderRadius: 46, flexShrink: 0,
+                           background: `linear-gradient(#24262C,#24262C) padding-box, ${rim} border-box`, border: "3px solid transparent",
                            display: "flex", alignItems: "center", justifyContent: "center",
-                           color: "#fff", fontSize: 24, fontWeight: 800 }}>
-              {user ? letter : <ZvIcon name="user" size={28} strokeWidth={1.9} />}
+                           color: "#fff", fontSize: 38, fontWeight: 800 }}>
+              {user ? letter : <ZvIcon name="user" size={42} strokeWidth={1.7} />}
             </span>
           )}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: colors.text, overflow: "hidden",
+          <div style={{ minWidth: 0, maxWidth: "100%" }}>
+            <div style={{ fontSize: 24, fontWeight: 800, color: colors.text, overflow: "hidden",
                           textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
             <div style={{ fontSize: 13, color: colors.textMuted, marginTop: 3, lineHeight: 1.45,
                           overflowWrap: "anywhere" }}>
@@ -109,14 +122,15 @@ export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
         )}
       </div>
 
-      <Section title={he ? "הצפייה שלי" : "My viewing"}>
-        <Row icon="history" label={he ? "היסטוריית צפייה" : "Watch history"}
-             hint={historyCount ? (he ? `${historyCount} פריטים` : `${historyCount} items`) : null}
-             onClick={() => onPick("היסטוריה")} />
-        <Row icon="heart" label={he ? "המועדפים שלי" : "My favorites"}
-             hint={he ? "מסונכרן עם האפליקציה" : "Synced with the app"}
-             onClick={() => onPick("מועדפים")} last />
-      </Section>
+      <Head>{he ? "הצפייה שלי" : "My viewing"}</Head>
+      <div className="zv-tiles">
+        <Tile icon="history" label={he ? "היסטוריית צפייה" : "Watch history"}
+              hint={historyCount ? (he ? `${historyCount} פריטים` : `${historyCount} items`) : null}
+              onClick={() => onPick("היסטוריה")} />
+        <Tile icon="heart" label={he ? "המועדפים שלי" : "My favorites"}
+              hint={he ? "מסונכרן עם האפליקציה" : "Synced with the app"}
+              onClick={() => onPick("מועדפים")} />
+      </div>
 
       <Section title={he ? "האפליקציה" : "App"}>
         <Row icon="globe" label={he ? "שפה" : "Language"} value={he ? "עברית" : "English"}
@@ -151,15 +165,15 @@ export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
 export const PROFILE_CSS = `
 @keyframes zvPageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .zv-prow{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;
-  padding:13px 16px;cursor:pointer;text-decoration:none;transition:background-color 120ms ease}
+  padding:13px 18px;cursor:pointer;text-decoration:none;transition:background-color 120ms ease}
 .zv-prow:hover,.zv-prow:focus-visible{background:rgba(255,255,255,0.06)}
-.zv-prow__icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.zv-prow__back{all:unset;box-sizing:border-box;width:40px;height:40px;border-radius:50%;cursor:pointer;
+.zv-prow__icon{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.zv-prow__back{all:unset;box-sizing:border-box;width:46px;height:46px;border-radius:50%;cursor:pointer;
   display:flex;align-items:center;justify-content:center;color:${colors.text};
   background:${colors.glass};border:1px solid ${colors.glassBorder}}
 .zv-prow__google{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;
-  padding:13px 16px;border-radius:${radius.button}px;background:#fff;color:#1f1f1f;font-size:15px;font-weight:700;cursor:pointer}
-.zv-prow__google:hover{background:#eef0f3}
+  padding:14px 18px;border-radius:${radius.button}px;background:${metal};color:#0C0C0E;font-size:15.5px;font-weight:800;cursor:pointer}
+.zv-prow__google:hover{filter:brightness(1.05)}
 html[data-tv] .zv-prow:focus{outline:none!important;transform:none!important;background:rgba(255,255,255,0.14);
   box-shadow:inset 0 0 0 3px #fff}
 html[data-tv] .zv-prow__google:focus,html[data-tv] .zv-prow__back:focus{outline:4px solid #fff;outline-offset:3px;transform:none!important}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { colors, font, radius, spacing } from "@/theme/tokens";
+import { colors, font, radius, spacing, rim } from "@/theme/tokens";
 import ZvIcon, { categoryIconName } from "./ZvIcons";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -119,7 +119,7 @@ export const SIDE_MENU_CSS = `
 .zv-side.is-open{transform:translateX(0);transition-duration:180ms}
 .zv-side__far{position:absolute;inset:0;background:${colors.bg};opacity:.86}
 .zv-side__near{position:absolute;top:0;bottom:0;right:0;width:${RAIL + 24}px;background:${colors.surface};opacity:.96}
-.zv-side__edge{position:absolute;top:0;bottom:0;left:0;width:1px;background:${colors.glassBorder}}
+.zv-side__edge{position:absolute;top:0;bottom:0;left:0;width:1.5px;background:linear-gradient(180deg,#F0242B,#4A4C54 26%,#2A2C32 70%,#69AEF0)}
 .zv-side.is-open .zv-side__far{box-shadow:-24px 0 60px -10px rgba(0,0,0,.7)}
 .zv-side__title{position:relative;color:${colors.textMuted};font-size:${font.caption}px;font-weight:800;
   text-align:right;padding:0 ${spacing.lg}px ${spacing.sm}px;white-space:nowrap}
@@ -127,9 +127,9 @@ export const SIDE_MENU_CSS = `
 .zv-side__scroll::-webkit-scrollbar{display:none}
 .zv-side__item{all:unset;box-sizing:border-box;display:flex;flex-direction:row;align-items:center;
   width:100%;height:52px;padding-right:${spacing.sm}px;padding-left:${spacing.lg}px;margin-bottom:2px;
-  border-top-left-radius:${radius.pill}px;border-bottom-left-radius:${radius.pill}px;cursor:pointer;
+  border-radius:${radius.pill}px;margin-left:10px;cursor:pointer;
   transition:background-color 120ms ease}
-.zv-side__item.is-active{background:${colors.focusTint}}
+.zv-side__item.is-active{background:rgba(255,255,255,.1)}
 .zv-side__item:hover,.zv-side__item:focus,.zv-side__item:focus-visible{background:${colors.glassActive};outline:none!important;transform:none!important}
 .zv-side__mark{width:3px;height:22px;border-radius:2px;background:transparent;margin-left:${spacing.sm}px;flex-shrink:0}
 .zv-side__item.is-active .zv-side__mark{background:${colors.primaryHi}}
@@ -138,10 +138,9 @@ export const SIDE_MENU_CSS = `
 .zv-side__item.is-active .zv-side__label{color:${colors.text};font-weight:800}
 .zv-side__item:focus .zv-side__label{color:${colors.text}}
 .zv-side__glyph{width:40px;height:40px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
-  color:${colors.textMuted};border-radius:12px;transition:color 120ms ease,background-color 120ms ease,filter 120ms ease}
+  color:${colors.textMuted};border-radius:50%;transition:color 120ms ease,background-color 120ms ease,filter 120ms ease}
 .zv-side__item:hover .zv-side__glyph,.zv-side__item:focus .zv-side__glyph{color:${colors.text}}
-.zv-side__item.is-active .zv-side__glyph{color:${colors.primaryHi};background:rgba(229,9,36,0.14);
-  filter:drop-shadow(0 0 6px rgba(255,51,72,0.55))}
+.zv-side__item.is-active .zv-side__glyph{color:${colors.primaryHi};background:rgba(224,16,25,0.16)}
 .zv-side__sep{height:1px;margin:10px ${spacing.lg}px 10px 0;background:${colors.glassBorder}}
 .zv-side__hint{position:relative;color:${colors.textMuted};font-size:${font.caption}px;text-align:right;
   padding-right:${spacing.lg}px;opacity:0;transition:opacity 140ms ease;white-space:nowrap}

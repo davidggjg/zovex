@@ -5,7 +5,7 @@ export default function LiveBanner({ liveChannels, onPlay, isDesktop }) {
   if (!liveChannels || liveChannels.length === 0) return null;
   return (
     <NetflixRow
-      title="👁️ שידורים חיים"
+      title="שידורים חיים"
       items={liveChannels}
       isDesktop={isDesktop}
       handleItemClick={onPlay}

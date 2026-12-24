@@ -1,4 +1,4 @@
-import { colors, radius, depth, lift } from "@/theme/tokens";
+import { colors, radius, depth, lift, btnMetal, btnGhost } from "@/theme/tokens";
 import { catName } from "../../i18n";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { NetflixRow, buildCardHref, useCardSize } from "./NetflixCard";
@@ -64,15 +64,7 @@ function CardGrid({ title, items, isDesktop, handleItemClick }) {
       {shown < items.length && (
         <button
           onClick={() => setShown(v => v + GRID_PAGE)}
-          style={{
-            display: "block", margin: "22px auto 0", padding: "12px 28px",
-            borderRadius: 26, cursor: "pointer", fontFamily: "inherit",
-            fontSize: 14, fontWeight: 800, color: "#fff",
-            background: "rgba(255,255,255,0.055)",
-            backdropFilter: "blur(14px) saturate(150%)",
-            WebkitBackdropFilter: "blur(14px) saturate(150%)",
-            border: "1px solid rgba(255,255,255,0.11)",
-          }}
+          style={{ ...btnGhost, display: "block", margin: "22px auto 0", padding: "13px 30px", fontSize: 14.5 }}
         >
           הצג עוד ({items.length - shown})
         </button>
@@ -160,10 +152,10 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
     return (
       <div style={{ paddingTop: 8 }}>
         {favItems.length > 0 ? (
-          <NetflixRow title="❤️ המועדפים שלי" items={favItems} isDesktop={isDesktop}
+          <NetflixRow title="המועדפים שלי" items={favItems} isDesktop={isDesktop}
                       handleItemClick={handleItemClick} isLiveRow={false} />
         ) : (
-          <div style={{ textAlign: "center", padding: "60px 20px", color: "#aaa" }}>
+          <div style={{ textAlign: "center", padding: "60px 20px", color: colors.textSecondary }}>
             <p style={{ fontSize: 18 }}>אין עדיין מועדפים</p>
             <p style={{ fontSize: 13, marginTop: 8 }}>
               פתחו סרט ולחצו על הלב — הוא יופיע כאן, וגם באפליקציה
@@ -180,12 +172,12 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
         {historyItems.length > 0 ? (
           <>
             {continueWatchingItems.length > 0 && (
-              <NetflixRow title="▶️ המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+              <NetflixRow title="המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
             )}
-            <NetflixRow title="📋 היסטוריית צפייה" items={historyItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+            <NetflixRow title="היסטוריית צפייה" items={historyItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
           </>
         ) : (
-          <div style={{ textAlign: "center", padding: "60px 20px", color: "#aaa" }}>
+          <div style={{ textAlign: "center", padding: "60px 20px", color: colors.textSecondary }}>
             <p style={{ fontSize: 18 }}>עדיין לא צפית בשום דבר</p>
             <p style={{ fontSize: 13, marginTop: 8 }}>ההיסטוריה שלך תופיע כאן</p>
           </div>
@@ -195,7 +187,7 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   }
 
   const empty = (
-    <div style={{ textAlign: "center", padding: "60px 20px", color: "#aaa" }}>
+    <div style={{ textAlign: "center", padding: "60px 20px", color: colors.textSecondary }}>
       <p style={{ fontSize: 18 }}>לא נמצאו תוצאות</p>
     </div>
   );
@@ -235,14 +227,14 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   }
 
   if (!hasLiveRow && rowsToShow.length === 0) {
-    return <div style={{ textAlign: "center", padding: "60px 20px", color: "#aaa" }}><p style={{ fontSize: 18 }}>לא נמצאו תוצאות</p></div>;
+    return <div style={{ textAlign: "center", padding: "60px 20px", color: colors.textSecondary }}><p style={{ fontSize: 18 }}>לא נמצאו תוצאות</p></div>;
   }
 
   return (
     <div style={{ paddingTop: 8 }}>
       {/* "המשך צפייה" בראש מסך הבית — מה שהתחלת באתר או באפליקציה, עם פס התקדמות */}
       {selectedCategory === "הכל" && !searchTerm && continueWatchingItems.length > 0 && (
-        <NetflixRow title="▶️ המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop}
+        <NetflixRow title="המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop}
                     handleItemClick={onContinueWatchingClick} isLiveRow={false} />
       )}
       {hasLiveRow && <LiveBanner liveChannels={liveItems} onPlay={handleItemClick} isDesktop={isDesktop} />}
@@ -331,6 +323,7 @@ function HeroBanner({ movies, seriesMap, onPlay, onInfo, isDesktop }) {
   const onPointerDown = (e) => { start.current = { x: e.clientX, y: e.clientY }; moved.current = false; };
   const onPointerUp = (e) => {
     const s0 = start.current; start.current = null;
+    if (e.currentTarget.closest("[data-swiping]")) return;   // ההחלקה הזו כבר מחליפה לשונית
     if (!s0 || items.length < 2) return;
     const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
     const th = Math.min(80, vp.w * 0.15);
@@ -348,10 +341,10 @@ function HeroBanner({ movies, seriesMap, onPlay, onInfo, isDesktop }) {
   const year = movie.year || item.year;
   const desc = movie.description || item.description;
 
-  const margin = tv ? 0 : 14;
-  const H = tv ? Math.round(vp.h * 0.58)
-          : isDesktop ? Math.min(Math.round(vp.h * 0.62), 560)
-          : Math.min(Math.round((vp.w - margin * 2) * 1.3), Math.round(vp.h * 0.62));
+  // העיצוב החדש: התמונה ממלאת את כל ראש המסך ונמסה לתוך הרקע, בלי מסגרת.
+  const H = tv ? Math.round(vp.h * 0.62)
+          : isDesktop ? Math.min(Math.round(vp.h * 0.74), 680)
+          : Math.min(Math.round(vp.w * 1.34), Math.round(vp.h * 0.7));
   const bg = movie.backdrop_url || movie.thumbnail_url;
   const big = tv || isDesktop;
 
@@ -360,84 +353,85 @@ function HeroBanner({ movies, seriesMap, onPlay, onInfo, isDesktop }) {
       className="zv-hero"
       aria-roledescription="carousel"
       aria-label="חדש ב-ZOVEX"
+      data-hero={index % items.length}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={() => { start.current = null; }}
       onClickCapture={(e) => { if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false; } }}
       style={{
-        position: "relative", margin: tv ? "0 0 10px" : `6px ${margin}px 14px`, height: H,
-        borderRadius: tv ? 0 : radius.hero, overflow: "hidden",
-        background: colors.surface, touchAction: "pan-y", userSelect: "none",
+        position: "relative", margin: "0 0 6px", height: H, overflow: "hidden",
+        background: colors.bg, touchAction: "pan-y", userSelect: "none",
         contain: "paint", isolation: "isolate",
-        border: tv ? "none" : `1px solid ${colors.glassBorder}`,
-        boxShadow: tv ? "none" : `0 18px 46px -24px ${colors.glowRed}`,
       }}
     >
       <div style={{ position: "absolute", inset: 0, opacity: shown ? 1 : 0,
                     transition: "opacity 400ms ease" }}>
         {bg ? (movie.backdrop_url ? (
           <img src={bg} alt="" draggable={false}
-               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 22%" }} />
+        ) : !big ? (
+          // טלפון: הפוסטר לאורך כמעט ממלא את המסגרת. מה שנחתך הוא רק התחתית,
+          // שממילא נמצאת מתחת לשם ולכפתורים.
+          <img src={bg} alt="" draggable={false}
+               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0" }} />
         ) : (
           <>
             {/* פוסטר צר בלבד: שכבה מטושטשת ב-cover ממלאת את המסגרת, והתמונה
                 המלאה ב-contain מעליה. כך הגודל קבוע והתמונה שלמה. */}
             <img src={bg} alt="" aria-hidden="true" draggable={false}
                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover",
-                          filter: "blur(18px)", transform: "scale(1.15)" }} />
+                          filter: "blur(34px) saturate(1.15)", transform: "scale(1.2)", opacity: 0.75 }} />
             <img src={bg} alt="" draggable={false}
-                 style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} />
+                 style={{ position: "absolute", top: 0, bottom: 0, left: "9%", height: "100%", width: "auto", maxWidth: "none",
+                          WebkitMaskImage: "linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)",
+                          maskImage: "linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)" }} />
           </>
         )) : null}
 
-        {/* DarkGradient של האפליקציה: ‎0.86·t²‎ מלמטה */}
-        <div style={{ position: "absolute", inset: 0, background:
-          "linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.62) 15%, rgba(0,0,0,0.40) 30%, rgba(0,0,0,0.22) 46%, rgba(0,0,0,0.08) 66%, rgba(0,0,0,0) 85%)" }} />
-        {tv && <div style={{ position: "absolute", inset: 0, background:
-          "linear-gradient(to left, rgba(7,7,12,0.85) 0%, rgba(7,7,12,0.35) 45%, rgba(7,7,12,0) 70%)" }} />}
+        {/* נמס לתוך רקע הדף, ולא נגמר בקו */}
+        <div style={{ position: "absolute", inset: 0, background: big
+          ? `linear-gradient(to top, ${colors.bg} 0%, rgba(10,10,12,0.55) 26%, rgba(10,10,12,0) 55%), linear-gradient(to left, rgba(10,10,12,0.94) 6%, rgba(10,10,12,0.5) 40%, rgba(10,10,12,0) 64%), linear-gradient(rgba(8,8,10,0.75), rgba(8,8,10,0) 20%)`
+          : `linear-gradient(to top, ${colors.bg} 4%, rgba(10,10,12,0.88) 24%, rgba(10,10,12,0.45) 42%, rgba(10,10,12,0) 62%), linear-gradient(rgba(8,8,10,0.72), rgba(8,8,10,0) 22%)` }} />
 
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0,
-                      padding: tv ? `0 ${48 + 72}px 64px 48px` : "18px 18px 40px",
-                      textAlign: "right", maxWidth: big ? 760 : "none", marginInlineStart: 0 }}>
+                      padding: tv ? `0 ${48 + 72}px 64px 48px` : big ? "0 34px 70px" : "0 22px 34px",
+                      textAlign: big ? "right" : "center", maxWidth: big ? 700 : "none", marginInlineStart: 0 }}>
           {!!year && (
-            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: 700, marginBottom: 4,
+            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: big ? 15 : 13, fontWeight: 700, marginBottom: 4,
                           textShadow: "0 1px 4px rgba(0,0,0,0.7)" }}>{year}</div>
           )}
-          <div style={{ color: colors.text, fontSize: tv ? 44 : 32, fontWeight: 900, lineHeight: 1.12,
-                        textShadow: "0 2px 8px rgba(0,0,0,0.8)", marginBottom: 6,
+          <div style={{ color: colors.text, fontSize: tv ? 56 : big ? 66 : 35, fontWeight: 800, lineHeight: 1.08, letterSpacing: "-0.02em",
+                        textShadow: "0 2px 14px rgba(0,0,0,0.7)", marginBottom: big ? 12 : 6, paddingBottom: 3,
                         display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
             {title}
           </div>
           {!!desc && (
-            <div style={{ color: "rgba(255,255,255,0.82)", fontSize: tv ? 18 : 14, lineHeight: tv ? "26px" : "20px",
-                          marginBottom: 14, textShadow: "0 1px 4px rgba(0,0,0,0.6)",
+            <div style={{ color: "rgba(255,255,255,0.82)", fontSize: tv ? 18 : big ? 17 : 14, lineHeight: big ? "27px" : "21px",
+                          marginBottom: big ? 22 : 14, textShadow: "0 1px 4px rgba(0,0,0,0.6)",
                           display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
               {desc}
             </div>
           )}
-          <div style={{ display: "flex", gap: 10, justifyContent: "flex-start", marginTop: desc ? 0 : 8 }}>
-            {/* הסדר כמו באפליקציה: "מידע נוסף" מימין, "צפה" משמאלו. */}
+          <div style={{ display: "flex", gap: 10, justifyContent: big ? "flex-start" : "center",
+                        flexDirection: "row-reverse", ...(big ? { justifyContent: "flex-end" } : {}), marginTop: desc ? 0 : 8 }}>
+            {/* "צפה" ראשון מימין: הוא הפעולה הראשית. סדר הפוקוס בקוד לא השתנה. */}
             <button type="button" className="zv-hero__info" onClick={() => onInfo(item, isSer)}
-              style={{ background: colors.glass, color: colors.text, border: `1px solid ${colors.glassBorder}`,
-                       borderRadius: radius.button, padding: tv ? "14px 26px" : "12px 20px",
-                       fontSize: tv ? 20 : 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>מידע נוסף</button>
+              style={{ ...btnGhost, flex: big ? "none" : 1, padding: tv ? "15px 30px" : "14px 26px", fontSize: tv ? 20 : 16 }}>מידע נוסף</button>
             <button type="button" className="zv-hero__play" onClick={() => onPlay(item, isSer)}
-              style={{ background: "#fff", color: "#000", border: "none", borderRadius: radius.button,
-                       padding: tv ? "14px 34px" : "12px 26px", fontSize: tv ? 20 : 16, fontWeight: 800,
-                       cursor: "pointer", fontFamily: "inherit" }}>▶ צפה</button>
+              style={{ ...btnMetal, flex: big ? "none" : 1, padding: tv ? "15px 38px" : "14px 34px", fontSize: tv ? 20 : 16.5 }}><span style={{ color: colors.playRed }}>▶</span>&nbsp; צפה</button>
           </div>
         </div>
       </div>
 
       {items.length > 1 && (
-        <div style={{ position: "absolute", bottom: 14, left: 0, right: 0, display: "flex",
+        <div style={{ position: "absolute", bottom: big ? 26 : 2, left: 0, right: 0, display: "flex",
                       justifyContent: "center", gap: 6, direction: "ltr" }}>
           {items.map((_, i) => (
             <button key={i} type="button" tabIndex={-1} aria-label={`פריט ${i + 1}`}
               onClick={() => i !== index && goTo(i)}
               style={{ padding: "10px 0", margin: 0, background: "none", border: "none", cursor: "pointer" }}>
               <span style={{ display: "block", height: 7, width: i === index ? 24 : 7, borderRadius: 4,
-                             background: i === index ? colors.text : "rgba(255,255,255,0.35)",
+                             background: i === index ? colors.primaryHi : "rgba(255,255,255,0.32)",
                              transition: "width 260ms cubic-bezier(0.22,1,0.36,1), background-color 260ms ease" }} />
             </button>
           ))}

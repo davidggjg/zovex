@@ -5,6 +5,9 @@ import { ApiKey } from "@/entities/ApiKey";
 import { SPIN, ls, lsSet, extractVideoInfo } from "./home/helpers";
 import ZSelect, { opts } from "./ui/ZSelect";
 import { zConfirm } from "./ui/zConfirm";
+import { colors, metal } from "@/theme/tokens";
+import Logo from "./home/Logo";
+import AuroraBackdrop from "./home/AuroraBackdrop";
 
 // ─── HLS player (iframe-based, works on all Android browsers) ─
 const HlsPlayer = ({ src }) => {
@@ -41,7 +44,7 @@ if(window.Hls&&Hls.isSupported()){
   return (
     <iframe
       srcDoc={html}
-      style={{ width: "100%", height: 220, border: "none", display: "block", background: "#000", borderRadius: 10 }}
+      style={{ width: "100%", height: 220, border: "none", display: "block", background: "#000", borderRadius: 20 }}
       allow="autoplay; fullscreen"
       allowFullScreen
     />
@@ -336,25 +339,26 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
     }
     setVideoUrlInput(fullUrl); setAdminTab("add");
   };
-  const inp = { width: "100%", background: "#F0F0F5", border: "1.5px solid #d2d2d7", borderRadius: 10, padding: "10px 12px", fontSize: 13, fontFamily: "inherit", outline: "none", boxSizing: "border-box" };
-  const cardStyle = { background: "#fff", borderRadius: 16, padding: 18, marginBottom: 14, boxShadow: "0 4px 20px rgba(0,0,0,.07)" };
-  const dot = <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#0071e3", display: "inline-block", marginLeft: 8, flexShrink: 0 }} />;
+  const inp = { width: "100%", background: "#0D0E11", color: colors.text, border: `1px solid ${colors.glassBorder}`, borderRadius: 22, padding: "13px 18px", fontSize: 15, fontFamily: "inherit", outline: "none", boxSizing: "border-box" };
+  const cardStyle = { background: colors.surface, borderRadius: 30, padding: 22, marginBottom: 14, border: `1px solid ${colors.border}` };
+  const dot = <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#FF6A6B", display: "inline-block", marginLeft: 8, flexShrink: 0 }} />;
 
   return (
-    <div style={{ background: "#F5F5F7", minHeight: "100vh", direction: "rtl", fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif" }}>
+    <div className="zv-admin" style={{ background: colors.bg, color: colors.text, minHeight: "100vh", direction: "rtl", position: "relative", isolation: "isolate" }}>
+      <AuroraBackdrop height={300} />
       <style>{SPIN}</style>
       {/* topbar */}
-      <div style={{ background: "rgba(245,245,247,.94)", backdropFilter: "blur(20px)", borderBottom: "1px solid #d2d2d7", padding: "13px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 30 }}>
-        <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: 2 }}>ZOVEX Admin</div>
-        <button onClick={onClose} style={{ background: "#F0F0F5", color: "#6e6e73", border: "1.5px solid #d2d2d7", borderRadius: 12, padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>יציאה</button>
+      <div style={{ background: "rgba(10,10,12,.8)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", height: 66, boxSizing: "border-box", padding: "0 20px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 30 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}><Logo size={26} /><span style={{ fontSize: 15, fontWeight: 600, color: colors.textSecondary }}>ניהול</span></div>
+        <button onClick={onClose} style={{ background: "#1E2026", color: "#A9ACB6", border: "1px solid #33363E", borderRadius: 22, padding: "7px 14px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>יציאה</button>
       </div>
       {/* tabs nav */}
-      <div style={{ background: "rgba(245,245,247,.94)", borderBottom: "1px solid #d2d2d7", display: "flex", overflowX: "auto", position: "sticky", top: 50, zIndex: 20 }}>
-        {[["browse","סרטים"],["add","הוסף"],["manage","ניהול"],["categories","קטגוריות"],["live","🔴 שידור חי"],["settings","הגדרות"]].map(([id, label]) => (
-          <button key={id} onClick={() => setAdminTab(id)} style={{ flex: 1, minWidth: 58, padding: "11px 3px", fontSize: 11, fontWeight: 700, color: adminTab === id ? "#0071e3" : "#6e6e73", background: "none", border: "none", borderBottom: `2px solid ${adminTab === id ? "#0071e3" : "transparent"}`, cursor: "pointer", fontFamily: "inherit" }}>{label}</button>
+      <div style={{ background: "rgba(10,10,12,.8)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", display: "flex", gap: 6, padding: "4px 14px 12px", overflowX: "auto", scrollbarWidth: "none", position: "sticky", top: 66, zIndex: 20 }}>
+        {[["browse","סרטים"],["add","הוסף"],["manage","ניהול"],["categories","קטגוריות"],["live","שידור חי"],["settings","הגדרות"]].map(([id, label]) => (
+          <button key={id} onClick={() => setAdminTab(id)} style={{ flex: "none", padding: "10px 18px", fontSize: 14, fontWeight: adminTab === id ? 800 : 600, borderRadius: 999, border: "none", color: adminTab === id ? colors.ink : colors.textSecondary, background: adminTab === id ? metal : "rgba(26,27,32,0.9)", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>{label}</button>
         ))}
       </div>
-      <div style={{ padding: 14, paddingBottom: 80 }}>
+      <div style={{ padding: "10px 14px 80px", maxWidth: 1000, margin: "0 auto", position: "relative" }}>
 
         {/* ── Browse tab ── */}
         {adminTab === "browse" && (
@@ -365,19 +369,19 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
         {adminTab === "add" && (
           <div>
             <div style={cardStyle}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12, display: "flex", alignItems: "center" }}>{dot}חיפוש TMDB אוטומטי</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, display: "flex", alignItems: "center" }}>{dot}חיפוש TMDB אוטומטי</div>
               <div style={{ position: "relative" }}>
                 <input value={tmdbQuery} onChange={e => setTmdbQuery(e.target.value)} placeholder={tmdbKey ? "חפש שם סרט / סדרה..." : "הכנס TMDB Key בהגדרות"} disabled={!tmdbKey} style={inp} />
-                {tmdbLoading && <Loader2 size={14} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", animation: "spin .6s linear infinite", color: "#0071e3" }} />}
+                {tmdbLoading && <Loader2 size={14} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", animation: "spin .6s linear infinite", color: "#FF6A6B" }} />}
               </div>
               {tmdbResults.length > 0 && (
                 <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 7, maxHeight: 280, overflowY: "auto" }}>
                   {tmdbResults.map((x, i) => (
-                    <div key={i} onClick={() => selectTMDB(x)} style={{ display: "flex", gap: 10, background: "#F5F5F7", borderRadius: 12, padding: 10, cursor: "pointer", border: "1.5px solid #d2d2d7", alignItems: "flex-start" }}>
-                      {x.poster_path ? <img src={`https://image.tmdb.org/t/p/w92${x.poster_path}`} style={{ width: 40, height: 56, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} alt="" /> : <div style={{ width: 40, height: 56, borderRadius: 7, background: "#d2d2d7", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>?</div>}
+                    <div key={i} onClick={() => selectTMDB(x)} style={{ display: "flex", gap: 10, background: "#1A1B20", borderRadius: 22, padding: 10, cursor: "pointer", border: "1px solid #33363E", alignItems: "flex-start" }}>
+                      {x.poster_path ? <img src={`https://image.tmdb.org/t/p/w92${x.poster_path}`} style={{ width: 40, height: 56, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} alt="" /> : <div style={{ width: 40, height: 56, borderRadius: 7, background: "#33363E", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>?</div>}
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 700 }}>{x.title || x.name}</div>
-                        <div style={{ fontSize: 11, color: "#6e6e73", marginTop: 1 }}>{(x.release_date || x.first_air_date || "").slice(0, 4)} - {x.media_type === "tv" ? "סדרה" : "סרט"}</div>
+                        <div style={{ fontSize: 15, fontWeight: 700 }}>{x.title || x.name}</div>
+                        <div style={{ fontSize: 13, color: "#A9ACB6", marginTop: 1 }}>{(x.release_date || x.first_air_date || "").slice(0, 4)} - {x.media_type === "tv" ? "סדרה" : "סרט"}</div>
                       </div>
                     </div>
                   ))}
@@ -386,13 +390,13 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
             </div>
 
             <div style={cardStyle}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 14, display: "flex", alignItems: "center" }}>{dot}{editingMovie ? "עריכת תוכן" : "פרטי התוכן"}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14, display: "flex", alignItems: "center" }}>{dot}{editingMovie ? "עריכת תוכן" : "פרטי התוכן"}</div>
               {/* קישור הווידאו ראשון, ובכוונה. זה הדבר שיש ביד כשמתחילים,
                   וקודם הוא היה השדה האחרון — אחרי שמונה שדות אחרים. */}
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>
-                  1. קישור וידאו <span style={{ color: "#ff3b30" }}>*</span>
-                  {videoUrlInput && <span style={{ color: "#0071e3", fontWeight: 400, marginRight: 6, fontSize: 10 }}> · זוהה: {extractVideoInfo(videoUrlInput).type}</span>}
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>
+                  1. קישור וידאו <span style={{ color: "#FF6A6B" }}>*</span>
+                  {videoUrlInput && <span style={{ color: "#FF6A6B", fontWeight: 400, marginRight: 6, fontSize: 12 }}> · זוהה: {extractVideoInfo(videoUrlInput).type}</span>}
                 </label>
                 <input value={videoUrlInput} onChange={e => {
                   let val = e.target.value;
@@ -402,10 +406,10 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
               </div>
               {/* type toggle */}
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>2. סוג תוכן</label>
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>2. סוג תוכן</label>
                 <div style={{ display: "flex", gap: 8 }}>
                   {[["movie","סרט"],["series","סדרה"]].map(([v, l]) => (
-                    <button key={v} onClick={() => { setIsSeries(v === "series"); setShowExistingSeries(v === "series" && existingSeriesNames.length > 0); }} style={{ flex: 1, borderRadius: 12, padding: "10px 0", fontSize: 13, fontWeight: 700, border: "1.5px solid", cursor: "pointer", fontFamily: "inherit", borderColor: (v === "series") === isSeries ? "#0071e3" : "#d2d2d7", background: (v === "series") === isSeries ? "#0071e3" : "#F0F0F5", color: (v === "series") === isSeries ? "#fff" : "#6e6e73" }}>{l}</button>
+                    <button key={v} onClick={() => { setIsSeries(v === "series"); setShowExistingSeries(v === "series" && existingSeriesNames.length > 0); }} style={{ flex: 1, borderRadius: 22, padding: "10px 0", fontSize: 15, fontWeight: 700, border: "1px solid", cursor: "pointer", fontFamily: "inherit", borderColor: (v === "series") === isSeries ? "transparent" : "#33363E", background: (v === "series") === isSeries ? metal : "#1E2026", color: (v === "series") === isSeries ? colors.ink : "#A9ACB6" }}>{l}</button>
                   ))}
                 </div>
               </div>
@@ -414,17 +418,17 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                   בשורה בלי לומר מה חובה, מה סדר הפעולות, ומה נגזר לבד. */}
               {isSeries && !editingMovie && (
                 <div style={{
-                  marginBottom: 12, padding: "11px 13px", borderRadius: 12,
-                  background: "#eef6ff", border: "1.5px solid #bcdcff",
-                  fontSize: 11.5, lineHeight: 1.75, color: "#1c1c1e",
+                  marginBottom: 12, padding: "11px 13px", borderRadius: 22,
+                  background: "#17181C", border: "1px solid #33363E",
+                  fontSize: 13.5, lineHeight: 1.75, color: "#F0F1F4",
                 }}>
-                  <div style={{ fontWeight: 800, marginBottom: 5, fontSize: 12.5 }}>
+                  <div style={{ fontWeight: 800, marginBottom: 5, fontSize: 13.5 }}>
                     איך מעלים פרק לסדרה
                   </div>
                   <div><b>1.</b> סדרה קיימת? בחר אותה בכפתור למטה — השם, הקטגוריה והפוסטר יתמלאו לבד.</div>
                   <div><b>2.</b> סדרה חדשה? חפש אותה בחיפוש למעלה — התיאור, הפוסטר והשנה יתמלאו מ-TMDB.</div>
                   <div><b>3.</b> הדבק את קישור הווידאו, ומספר העונה והפרק. זה הכל.</div>
-                  <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid #bcdcff", color: "#0071e3", fontWeight: 700 }}>
+                  <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid #33363E", color: "#FF6A6B", fontWeight: 700 }}>
                     תיאור, פוסטר, קטגוריה וכתובת נשמרים ל<u>כל הסדרה</u> — מלא אותם פעם אחת בפרק אחד, ולא בכל פרק מחדש.
                   </div>
                 </div>
@@ -432,16 +436,16 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
               {/* existing series picker */}
               {isSeries && existingSeriesNames.length > 0 && (
                 <div style={{ marginBottom: 12 }}>
-                  <button onClick={() => setShowExistingSeries(!showExistingSeries)} style={{ width: "100%", background: form.series_name && existingSeriesNames.includes(form.series_name) ? "#e8f4ff" : "#F5F5F7", border: `1.5px solid ${form.series_name && existingSeriesNames.includes(form.series_name) ? "#0071e3" : "#d2d2d7"}`, borderRadius: 12, padding: "11px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "space-between", color: "#0071e3" }}>
+                  <button onClick={() => setShowExistingSeries(!showExistingSeries)} style={{ width: "100%", background: form.series_name && existingSeriesNames.includes(form.series_name) ? "rgba(224,16,25,0.14)" : "#1A1B20", border: `1px solid ${form.series_name && existingSeriesNames.includes(form.series_name) ? "#FF6A6B" : "#33363E"}`, borderRadius: 22, padding: "11px 14px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "space-between", color: "#FF6A6B" }}>
                     <span>{form.series_name && existingSeriesNames.includes(form.series_name) ? form.series_name : "הוסף לסדרה קיימת"}</span>
                     {showExistingSeries ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                   {showExistingSeries && (
-                    <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto", background: "#F5F5F7", borderRadius: 12, padding: 10 }}>
+                    <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto", background: "#1A1B20", borderRadius: 22, padding: 10 }}>
                       {existingSeriesNames.map(name => (
-                        <div key={name} onClick={() => { const s = seriesMap[name]; setForm(p => ({ ...p, series_name: name, category: s.category || p.category, thumbnail_url: s.thumbnail_url || p.thumbnail_url })); setShowExistingSeries(false); }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", background: form.series_name === name ? "#e8f4ff" : "#fff", borderRadius: 10, cursor: "pointer", border: `1.5px solid ${form.series_name === name ? "#0071e3" : "#d2d2d7"}` }}>
-                          {seriesMap[name]?.thumbnail_url ? <img src={seriesMap[name].thumbnail_url} style={{ width: 30, height: 42, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} alt="" /> : <div style={{ width: 30, height: 42, borderRadius: 6, background: "#e0e0e0" }} />}
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>{name}</div>
+                        <div key={name} onClick={() => { const s = seriesMap[name]; setForm(p => ({ ...p, series_name: name, category: s.category || p.category, thumbnail_url: s.thumbnail_url || p.thumbnail_url })); setShowExistingSeries(false); }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", background: form.series_name === name ? "rgba(224,16,25,0.14)" : "#fff", borderRadius: 20, cursor: "pointer", border: `1px solid ${form.series_name === name ? "#FF6A6B" : "#33363E"}` }}>
+                          {seriesMap[name]?.thumbnail_url ? <img src={seriesMap[name].thumbnail_url} style={{ width: 30, height: 42, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} alt="" /> : <div style={{ width: 30, height: 42, borderRadius: 6, background: "#24262C" }} />}
+                          <div style={{ fontSize: 15, fontWeight: 700 }}>{name}</div>
                           {form.series_name === name && <span style={{ marginRight: "auto", fontSize: 16 }}>✓</span>}
                         </div>
                       ))}
@@ -451,44 +455,44 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
               )}
               {/* title */}
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>{isSeries ? "3. כותרת הפרק" : "3. שם הסרט"} <span style={{ color: "#ff3b30" }}>*</span></label>
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>{isSeries ? "3. כותרת הפרק" : "3. שם הסרט"} <span style={{ color: "#FF6A6B" }}>*</span></label>
                 <input value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} placeholder={isSeries ? "למשל: הכבוד של אשרף פרק 1" : "שם הסרט"} style={inp} />
               </div>
               {!isSeries && (
                 <div style={{ marginBottom: 12 }}>
-                  <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>כתובת URL לסרט (אנגלית, אופציונלי)</label>
+                  <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>כתובת URL לסרט (אנגלית, אופציונלי)</label>
                   <input value={form.custom_slug} onChange={e => setForm(p => ({ ...p, custom_slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") }))} placeholder="fauda" dir="ltr" style={inp} />
-                  <div style={{ fontSize: 10, color: "#0071e3", marginTop: 4, direction: "ltr", fontFamily: "monospace" }}>
+                  <div style={{ fontSize: 12, color: "#FF6A6B", marginTop: 4, direction: "ltr", fontFamily: "monospace" }}>
                     /zovex/{form.custom_slug || "..."}
                   </div>
                 </div>
               )}
               {/* series fields */}
               {isSeries && (
-                <div style={{ background: "#F5F5F7", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+                <div style={{ background: "#1A1B20", borderRadius: 22, padding: 12, marginBottom: 12 }}>
                   <div style={{ marginBottom: 10 }}>
-                    <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>שם הסדרה (חייב להיות זהה בכל הפרקים!)</label>
+                    <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>שם הסדרה (חייב להיות זהה בכל הפרקים!)</label>
                     <input value={form.series_name} onChange={e => setForm(p => ({ ...p, series_name: e.target.value }))} placeholder="למשל: הכבוד של אשרף" style={inp} />
                   </div>
                   <div style={{ marginBottom: 10 }}>
-                    <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>כתובת URL לסדרה (אנגלית, אופציונלי)</label>
+                    <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>כתובת URL לסדרה (אנגלית, אופציונלי)</label>
                     <input value={form.custom_slug} onChange={e => setForm(p => ({ ...p, custom_slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") }))} placeholder="fauda" dir="ltr" style={inp} />
-                    <div style={{ fontSize: 10, color: "#0071e3", marginTop: 4, direction: "ltr", fontFamily: "monospace" }}>
+                    <div style={{ fontSize: 12, color: "#FF6A6B", marginTop: 4, direction: "ltr", fontFamily: "monospace" }}>
                       /zovex/{form.custom_slug || "..."}
                     </div>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                     <div>
-                      <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>מספר עונה</label>
+                      <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>מספר עונה</label>
                       <input type="text" inputMode="numeric" pattern="[0-9]*" value={form.season_number} onChange={e => setForm(p => ({ ...p, season_number: e.target.value }))} placeholder="1" style={inp} />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>מספר פרק</label>
+                      <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>מספר פרק</label>
                       <input type="text" inputMode="numeric" pattern="[0-9]*" value={form.episode_number} onChange={e => setForm(p => ({ ...p, episode_number: e.target.value }))} placeholder={String(nextEpNum)} style={inp} />
                       {/* המספר הבא חושב מאז ומתמיד בשמירה, אבל אף אחד לא ידע
                           — ולכן מילאו אותו ביד וטעו. עכשיו הוא מוצג. */}
                       {!editingMovie && !form.episode_number && (
-                        <div style={{ fontSize: 10, color: "#0071e3", marginTop: 4, fontWeight: 700 }}>
+                        <div style={{ fontSize: 12, color: "#FF6A6B", marginTop: 4, fontWeight: 700 }}>
                           יישמר אוטומטית כפרק {nextEpNum}
                         </div>
                       )}
@@ -499,40 +503,40 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
               {/* year + category */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>שנה</label>
+                  <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>שנה</label>
                   <input type="text" inputMode="numeric" pattern="[0-9]*" value={form.year} onChange={e => setForm(p => ({ ...p, year: e.target.value }))} style={inp} />
                 </div>
                 <div>
-                  <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>קטגוריה <span style={{ color: "#ff3b30" }}>*</span></label>
+                  <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>קטגוריה <span style={{ color: "#FF6A6B" }}>*</span></label>
                   <ZSelect value={form.category} onChange={v => setForm(p => ({ ...p, category: v }))} options={opts(categories)} style={inp} />
                 </div>
               </div>
               {/* description */}
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>תיאור</label>
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>תיאור</label>
                 <textarea value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} rows={3} style={{ ...inp, resize: "none", minHeight: 72 }} />
               </div>
               {/* poster */}
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 8, fontWeight: 700 }}>קישור לתמונת פוסטר</label>
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 8, fontWeight: 700 }}>קישור לתמונת פוסטר</label>
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <div style={{ width: 56, height: 78, borderRadius: 10, background: "#F0F0F5", border: "1.5px solid #d2d2d7", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    {form.thumbnail_url ? <img src={form.thumbnail_url} style={{ width: "100%", height: "100%", objectFit: "cover" }} alt="" onError={e => e.target.style.display = "none"} /> : <Upload size={20} color="#6e6e73" />}
+                  <div style={{ width: 56, height: 78, borderRadius: 20, background: "#1E2026", border: "1px solid #33363E", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    {form.thumbnail_url ? <img src={form.thumbnail_url} style={{ width: "100%", height: "100%", objectFit: "cover" }} alt="" onError={e => e.target.style.display = "none"} /> : <Upload size={20} color="#A9ACB6" />}
                   </div>
                   <input value={form.thumbnail_url} onChange={e => setForm(p => ({ ...p, thumbnail_url: e.target.value }))} placeholder="https://.../poster.jpg" dir="ltr" style={{ ...inp, flex: 1 }} />
                 </div>
               </div>
               {/* save buttons */}
               <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={generateAI} disabled={aiLoading} style={{ flex: 1, background: "#34c759", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                <button onClick={generateAI} disabled={aiLoading} style={{ flex: 1, background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                   {aiLoading ? <Loader2 size={14} style={{ animation: "spin .6s linear infinite" }} /> : "AI תיאור"}
                 </button>
-                <button onClick={handleSave} disabled={saving} style={{ flex: 1, background: "#0071e3", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                <button onClick={handleSave} disabled={saving} style={{ flex: 1, background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                   {saving ? <Loader2 size={14} style={{ animation: "spin .6s linear infinite" }} /> : editingMovie ? "עדכן" : "שמור"}
                 </button>
               </div>
-              {editingMovie && <button onClick={resetForm} style={{ width: "100%", marginTop: 8, background: "#F0F0F5", color: "#6e6e73", border: "1.5px solid #d2d2d7", borderRadius: 12, padding: 10, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>ביטול עריכה</button>}
-              {formStatus.message && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: formStatus.type === "success" ? "#f0fff4" : "#fff5f5", color: formStatus.type === "success" ? "#1a7a3a" : "#ff3b30" }}>{formStatus.message}</div>}
+              {editingMovie && <button onClick={resetForm} style={{ width: "100%", marginTop: 8, background: "#1E2026", color: "#A9ACB6", border: "1px solid #33363E", borderRadius: 22, padding: 10, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>ביטול עריכה</button>}
+              {formStatus.message && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: formStatus.type === "success" ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: formStatus.type === "success" ? "#6FDDB0" : "#FF6A6B" }}>{formStatus.message}</div>}
             </div>
             <BulkEpisodesPanel movies={movies} seriesMap={seriesMap}
               existingSeriesNames={existingSeriesNames} loadMovies={loadMovies}
@@ -543,15 +547,15 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
         {/* ── Manage tab ── */}
         {adminTab === "manage" && (
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#F0F0F5", borderRadius: 12, padding: "9px 12px", marginBottom: 14, border: "1.5px solid #d2d2d7" }}>
-              <Search size={15} color="#aaa" />
-              <input value={manageQ} onChange={e => setManageQ(e.target.value)} placeholder="חפש סדרה או סרט..." style={{ background: "none", border: "none", outline: "none", flex: 1, fontSize: 13, fontFamily: "inherit" }} />
-              {manageQ && <span onClick={() => setManageQ("")} style={{ cursor: "pointer", color: "#aaa", fontSize: 16 }}>✕</span>}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#1E2026", borderRadius: 22, padding: "9px 12px", marginBottom: 14, border: "1px solid #33363E" }}>
+              <Search size={15} color="#858893" />
+              <input value={manageQ} onChange={e => setManageQ(e.target.value)} placeholder="חפש סדרה או סרט..." style={{ background: "none", border: "none", outline: "none", flex: 1, fontSize: 15, fontFamily: "inherit" }} />
+              {manageQ && <span onClick={() => setManageQ("")} style={{ cursor: "pointer", color: "#858893", fontSize: 16 }}>✕</span>}
             </div>
-            <div style={{ fontSize: 12, color: "#6e6e73", marginBottom: 10 }}>תכנים ({movies.length})</div>
+            <div style={{ fontSize: 13.5, color: "#A9ACB6", marginBottom: 10 }}>תכנים ({movies.length})</div>
             {existingSeriesNames.filter(n => n.toLowerCase().includes(manageQ.toLowerCase())).length > 0 && (
-              <div style={{ marginBottom: 12, background: "#fff", borderRadius: 16, boxShadow: "0 2px 12px rgba(0,0,0,.06)", overflow: "hidden" }}>
-                <div style={{ padding: "10px 16px", background: "#e8f0fe", fontSize: 13, fontWeight: 800, color: "#0071e3" }}>סדרות</div>
+              <div style={{ marginBottom: 12, background: "#111216", borderRadius: 28, boxShadow: "0 0 0 1px #2C2E35", overflow: "hidden" }}>
+                <div style={{ padding: "10px 16px", background: "#1C1D22", fontSize: 15, fontWeight: 800, color: "#F0F1F4" }}>סדרות</div>
                 {existingSeriesNames.filter(n => n.toLowerCase().includes(manageQ.toLowerCase())).map(serName => (
                   <AdminSeriesSection key={serName} serName={serName} episodes={seriesMap[serName].episodes} onEdit={startEdit} onDelete={handleDelete} onDeleteSeries={handleDeleteSeries} deleting={deleting} />
                 ))}
@@ -566,29 +570,29 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
         {/* ── Categories tab ── */}
         {adminTab === "categories" && (
           <div style={cardStyle}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 14 }}>ניהול קטגוריות</div>
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>ניהול קטגוריות</div>
             <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
               <input value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="קטגוריה חדשה..."
                 onKeyDown={e => { if (e.key === "Enter" && newCat.trim()) { saveCats([...categories, newCat.trim()]); setNewCat(""); } }}
                 style={{ ...inp, flex: 1 }} />
-              <button onClick={() => { if (newCat.trim()) { saveCats([...categories, newCat.trim()]); setNewCat(""); } }} style={{ background: "#0071e3", color: "#fff", border: "none", borderRadius: 10, padding: "0 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>הוסף</button>
+              <button onClick={() => { if (newCat.trim()) { saveCats([...categories, newCat.trim()]); setNewCat(""); } }} style={{ background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: "0 16px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>הוסף</button>
             </div>
-            {categories.length === 0 && <p style={{ color: "#6e6e73", fontSize: 13, textAlign: "center" }}>אין קטגוריות עדיין</p>}
+            {categories.length === 0 && <p style={{ color: "#A9ACB6", fontSize: 15, textAlign: "center" }}>אין קטגוריות עדיין</p>}
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {categories.map((cat, i) => (
-                <div key={i} style={{ background: "#F5F5F7", borderRadius: 10, padding: "10px 14px" }}>
+                <div key={i} style={{ background: "#1A1B20", borderRadius: 20, padding: "10px 14px" }}>
                   {editingCat === cat ? (
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                       <input value={editingCatVal} onChange={e => setEditingCatVal(e.target.value)} autoFocus onKeyDown={e => { if (e.key === "Enter") renameCat(cat, editingCatVal); if (e.key === "Escape") setEditingCat(null); }} style={{ ...inp, flex: 1, padding: "6px 10px" }} />
-                      <button onClick={() => renameCat(cat, editingCatVal)} style={{ background: "#34c759", color: "#fff", border: "none", borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>שמור</button>
-                      <button onClick={() => setEditingCat(null)} style={{ background: "#F0F0F5", color: "#6e6e73", border: "none", borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 12, fontFamily: "inherit" }}>ביטול</button>
+                      <button onClick={() => renameCat(cat, editingCatVal)} style={{ background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit" }}>שמור</button>
+                      <button onClick={() => setEditingCat(null)} style={{ background: "#1E2026", color: "#A9ACB6", border: "none", borderRadius: 14, padding: "6px 10px", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit" }}>ביטול</button>
                     </div>
                   ) : (
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <span style={{ fontSize: 14, fontWeight: 600 }}>{cat}</span>
                       <div style={{ display: "flex", gap: 8 }}>
                         <button onClick={() => { setEditingCat(cat); setEditingCatVal(cat); }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 16 }}>✏️</button>
-                        <button onClick={() => saveCats(categories.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: "#ff3b30", cursor: "pointer", fontSize: 20 }}>×</button>
+                        <button onClick={() => saveCats(categories.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: "#FF6A6B", cursor: "pointer", fontSize: 20 }}>×</button>
                       </div>
                     </div>
                   )}
@@ -602,12 +606,12 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
         {adminTab === "live" && (
           <div>
             <div style={cardStyle}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ width: 10, height: 10, borderRadius: "50%", background: liveActive ? "#e50914" : "#ccc", display: "inline-block", animation: liveActive ? "livePulseDot 1.5s ease-in-out infinite" : "none" }} />
                 {liveActive ? `${liveChannels.length} שידורים חיים פעילים` : "אין שידורים חיים פעילים"}
               </div>
 
-              <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>שם הערוץ / מה משודר</label>
+              <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>שם הערוץ / מה משודר</label>
               <input
                 value={liveNameInput}
                 onChange={e => setLiveNameInput(e.target.value)}
@@ -615,7 +619,7 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                 style={{ ...inp, marginBottom: 10 }}
               />
 
-              <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>קישור לשידור חי (m3u8 / iframe)</label>
+              <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>קישור לשידור חי (m3u8 / iframe)</label>
               <input
                 value={liveUrlInput}
                 onChange={e => setLiveUrlInput(e.target.value)}
@@ -624,7 +628,7 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                 style={{ ...inp, marginBottom: 10 }}
               />
 
-              <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>קישור לפוסטר (לא חובה)</label>
+              <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>קישור לפוסטר (לא חובה)</label>
               <input
                 value={liveThumbInput}
                 onChange={e => setLiveThumbInput(e.target.value)}
@@ -633,7 +637,7 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                 style={{ ...inp, marginBottom: 10 }}
               />
 
-              <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>כתובת אנגלית ל-URL (לא חובה, למשל: news12)</label>
+              <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>כתובת אנגלית ל-URL (לא חובה, למשל: news12)</label>
               <input
                 value={liveSlugInput}
                 onChange={e => setLiveSlugInput(e.target.value)}
@@ -678,22 +682,22 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                   } catch { setFormStatus({ type: "error", message: "שגיאה בשמירה — בדוק טוקן" }); }
                   setLiveSaving(false);
                   setTimeout(() => setFormStatus({ type: "", message: "" }), 3000);
-                }} disabled={liveSaving} style={{ flex: 1, background: "#e50914", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: liveSaving ? .6 : 1 }}>
-                  {liveSaving ? "⏳ שומר..." : editingLiveId ? "💾 עדכן שידור" : "🔴 הוסף שידור חי"}
+                }} disabled={liveSaving} style={{ flex: 1, background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: liveSaving ? .6 : 1 }}>
+                  {liveSaving ? "⏳ שומר..." : editingLiveId ? "💾 עדכן שידור" : "הוסף שידור חי"}
                 </button>
                 {editingLiveId && (
-                  <button onClick={() => { setEditingLiveId(null); setLiveNameInput(""); setLiveUrlInput(""); setLiveThumbInput(""); setLiveSlugInput(""); }} style={{ flex: 1, background: "#f5f5f7", color: "#333", border: "1.5px solid #d2d2d7", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                  <button onClick={() => { setEditingLiveId(null); setLiveNameInput(""); setLiveUrlInput(""); setLiveThumbInput(""); setLiveSlugInput(""); }} style={{ flex: 1, background: "#1A1B20", color: "#F0F1F4", border: "1px solid #33363E", borderRadius: 22, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                     ביטול
                   </button>
                 )}
               </div>
 
-              {formStatus.message && <div style={{ borderRadius: 10, padding: "10px 12px", fontSize: 12, background: formStatus.type === "success" ? "#f0fff4" : "#fff5f5", color: formStatus.type === "success" ? "#1a7a3a" : "#ff3b30", marginBottom: 12 }}>{formStatus.message}</div>}
+              {formStatus.message && <div style={{ borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: formStatus.type === "success" ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: formStatus.type === "success" ? "#6FDDB0" : "#FF6A6B", marginBottom: 12 }}>{formStatus.message}</div>}
             </div>
 
             {liveChannels.length > 0 && (
               <div style={cardStyle}>
-                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
                   שידורים פעילים ({liveQ.trim() ? `${liveFiltered.length} מתוך ${liveChannels.length}` : liveChannels.length})
                 </div>
 
@@ -706,28 +710,28 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                   />
                   {liveQ && (
                     <button onClick={() => setLiveQ("")} aria-label="נקה חיפוש"
-                      style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", fontSize: 18, color: "#8e8e93", cursor: "pointer", lineHeight: 1, padding: 4 }}>
+                      style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", fontSize: 18, color: "#858893", cursor: "pointer", lineHeight: 1, padding: 4 }}>
                       ×
                     </button>
                   )}
                 </div>
 
                 {liveQ.trim() && liveFiltered.length === 0 && (
-                  <div style={{ fontSize: 12, color: "#8e8e93", padding: "14px 4px" }}>
+                  <div style={{ fontSize: 13.5, color: "#858893", padding: "14px 4px" }}>
                     לא נמצא ערוץ בשם "{liveQ.trim()}"
                   </div>
                 )}
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {liveFiltered.map(ch => (
-                    <div key={ch.id} style={{ background: "#F5F5F7", borderRadius: 12, padding: 12 }}>
+                    <div key={ch.id} style={{ background: "#1A1B20", borderRadius: 22, padding: 12 }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#e50914", display: "inline-block", animation: "livePulseDot 1.5s ease-in-out infinite" }} />
-                          <span style={{ fontSize: 13, fontWeight: 700 }}>{ch.title}</span>
+                          <span style={{ fontSize: 15, fontWeight: 700 }}>{ch.title}</span>
                         </div>
                         <div style={{ display: "flex", gap: 6 }}>
-                          <button onClick={() => { setEditingLiveId(ch.id); setLiveNameInput(ch.title); setLiveUrlInput(ch.video_url); setLiveThumbInput(ch.thumbnail_url || ""); setLiveSlugInput(ch.custom_slug || ""); }} style={{ background: "none", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 11, fontFamily: "inherit" }}>✏️ ערוך</button>
+                          <button onClick={() => { setEditingLiveId(ch.id); setLiveNameInput(ch.title); setLiveUrlInput(ch.video_url); setLiveThumbInput(ch.thumbnail_url || ""); setLiveSlugInput(ch.custom_slug || ""); }} style={{ background: "none", border: "1px solid #33363E", borderRadius: 14, padding: "4px 10px", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>✏️ ערוך</button>
                           <button onClick={async () => {
                             if (!await zConfirm(`למחוק את השידור "${ch.title}"? הפעולה לא הפיכה.`)) return;
                             setLiveSaving(true);
@@ -739,10 +743,10 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
                             } catch {}
                             setLiveSaving(false);
                             setTimeout(() => setFormStatus({ type: "", message: "" }), 2500);
-                          }} style={{ background: "none", border: "1.5px solid #ffd0d0", borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 11, color: "#ff3b30", fontFamily: "inherit" }}>🗑️ מחק</button>
+                          }} style={{ background: "none", border: "1px solid rgba(224,16,25,0.45)", borderRadius: 14, padding: "4px 10px", cursor: "pointer", fontSize: 13, color: "#FF6A6B", fontFamily: "inherit" }}>🗑️ מחק</button>
                         </div>
                       </div>
-                      <div style={{ background: "#000", borderRadius: 10, overflow: "hidden" }}>
+                      <div style={{ background: "#000", borderRadius: 20, overflow: "hidden" }}>
                         <HlsPlayer src={ch.video_url} />
                       </div>
                     </div>
@@ -757,23 +761,23 @@ export default function AdminPanel({ movies, seriesMap, liveChannels, categories
         {adminTab === "settings" && (
           <div>
             <div style={cardStyle}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 14 }}>הגדרות</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>הגדרות</div>
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>GitHub Token</label>
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>GitHub Token</label>
                 <input type="password"
                   defaultValue={(() => { try { return localStorage.getItem("github_token") || ""; } catch { return ""; } })()}
                   onChange={e => { try { localStorage.setItem("github_token", e.target.value); } catch {} }}
                   placeholder="ghp_..." dir="ltr" style={inp} />
               </div>
-              <button onClick={() => { setFormStatus({ type: "success", message: "✅ טוקן נשמר!" }); setTimeout(() => setFormStatus({ type: "", message: "" }), 2000); }} style={{ width: "100%", background: "#24292e", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginBottom: 10 }}>🔑 שמור GitHub Token</button>
+              <button onClick={() => { setFormStatus({ type: "success", message: "✅ טוקן נשמר!" }); setTimeout(() => setFormStatus({ type: "", message: "" }), 2000); }} style={{ width: "100%", background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginBottom: 10 }}>🔑 שמור GitHub Token</button>
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>
-                  TMDB API Key <span style={{ color: tmdbKey ? "#34c759" : "#ff3b30", fontWeight: 400 }}>{tmdbKey ? "מוגדר" : "לא מוגדר"}</span>
+                <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>
+                  TMDB API Key <span style={{ color: tmdbKey ? "#6FDDB0" : "#FF6A6B", fontWeight: 400 }}>{tmdbKey ? "מוגדר" : "לא מוגדר"}</span>
                 </label>
                 <input type="password" value={tmdbKey} onChange={e => setTmdbKey(e.target.value)} placeholder="32 תווים..." dir="ltr" style={inp} />
               </div>
-              <button onClick={() => { lsSet("zovex_tmdb_key", tmdbKey); setFormStatus({ type: "success", message: "נשמר!" }); setTimeout(() => setFormStatus({ type: "", message: "" }), 2000); }} style={{ width: "100%", background: "#0071e3", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>שמור מפתח</button>
-              {formStatus.message && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: "#f0fff4", color: "#1a7a3a" }}>{formStatus.message}</div>}
+              <button onClick={() => { lsSet("zovex_tmdb_key", tmdbKey); setFormStatus({ type: "success", message: "נשמר!" }); setTimeout(() => setFormStatus({ type: "", message: "" }), 2000); }} style={{ width: "100%", background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>שמור מפתח</button>
+              {formStatus.message && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: "rgba(60,191,138,0.13)", color: "#6FDDB0" }}>{formStatus.message}</div>}
             </div>
             <KalturaRefreshPanel movies={movies} cardStyle={cardStyle} dot={dot} MovieEntity={Movie} />
             <BulkImportPanel loadMovies={loadMovies} cardStyle={cardStyle} inp={inp} dot={dot} MovieEntity={Movie} />
@@ -865,42 +869,42 @@ function BulkEpisodesPanel({ movies, seriesMap, existingSeriesNames, loadMovies,
   };
 
   return (
-    <div style={{ ...cardStyle, border: "2px solid #34c759" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center", color: "#1a7a3a" }}>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center" }}>
         {dot} העלאת עונה שלמה בבת אחת
       </div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 12, lineHeight: 1.7 }}>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 12, lineHeight: 1.7 }}>
         הדבק קישור אחד בכל שורה. כל שורה תהפוך לפרק עוקב, והתיאור, הפוסטר
         והקטגוריה יילקחו מהסדרה — אין מה למלא.
       </div>
 
-      <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
+      <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
       <ZSelect value={sn} onChange={setSerName} options={opts(existingSeriesNames)} placeholder="בחר סדרה קיימת..." style={{ ...inp, marginBottom: 10 }} />
 
-      <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>עונה</label>
+      <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>עונה</label>
       <input type="text" inputMode="numeric" pattern="[0-9]*" value={season} onChange={e => setSeason(e.target.value)} style={{ ...inp, marginBottom: 10 }} />
 
-      <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>
+      <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>
         קישורים — שורה לכל פרק
       </label>
       <textarea value={raw} onChange={e => setRaw(e.target.value)} rows={7}
         placeholder={"https://.../ep1.mp4\nhttps://.../ep2.mp4\nhttps://..."}
-        dir="ltr" style={{ ...inp, resize: "vertical", minHeight: 120, fontFamily: "monospace", fontSize: 11 }} />
+        dir="ltr" style={{ ...inp, resize: "vertical", minHeight: 120, fontFamily: "monospace", fontSize: 13 }} />
 
       {sn && fresh.length > 0 && (
-        <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 10, background: "#f0fff4", fontSize: 11.5, color: "#1a7a3a", lineHeight: 1.7 }}>
+        <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 20, background: "rgba(60,191,138,0.13)", fontSize: 13.5, color: "#6FDDB0", lineHeight: 1.7 }}>
           <b>{fresh.length}</b> פרקים ייווצרו — מספר <b>{startAt}</b> עד <b>{startAt + fresh.length - 1}</b> בעונה {seasonN}
-          {dupes > 0 && <div style={{ color: "#b8860b" }}>{dupes} קישורים דולגו (כבר קיימים בקטלוג)</div>}
-          {!rep?.category && <div style={{ color: "#ff3b30" }}>לסדרה אין קטגוריה — הוסף פרק אחד רגיל קודם</div>}
+          {dupes > 0 && <div style={{ color: "#F2B84B" }}>{dupes} קישורים דולגו (כבר קיימים בקטלוג)</div>}
+          {!rep?.category && <div style={{ color: "#FF6A6B" }}>לסדרה אין קטגוריה — הוסף פרק אחד רגיל קודם</div>}
         </div>
       )}
 
       <button onClick={run} disabled={busy || !fresh.length || !sn}
-        style={{ width: "100%", marginTop: 12, background: busy || !fresh.length || !sn ? "#ccc" : "#34c759", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: busy || !fresh.length || !sn ? "default" : "pointer", fontFamily: "inherit" }}>
+        style={{ width: "100%", marginTop: 12, background: busy || !fresh.length || !sn ? "#33353D" : metal, color: colors.ink, border: "none", borderRadius: 999, padding: 13, fontSize: 14, fontWeight: 700, cursor: busy || !fresh.length || !sn ? "default" : "pointer", fontFamily: "inherit" }}>
         {busy ? "שומר..." : `הוסף ${fresh.length || ""} פרקים`}
       </button>
       {msg.text && (
-        <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: msg.type === "success" ? "#f0fff4" : "#fff5f5", color: msg.type === "success" ? "#1a7a3a" : "#ff3b30" }}>
+        <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: msg.type === "success" ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: msg.type === "success" ? "#6FDDB0" : "#FF6A6B" }}>
           {msg.text}
         </div>
       )}
@@ -916,20 +920,20 @@ function AdminBrowseTab({ movies, seriesMap, existingSeriesNames, categories, on
   return (
     <div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
-        {allCats.map(c => <button key={c} onClick={() => setBrowsecat(c)} style={{ background: browsecat === c ? "#0071e3" : "#fff", border: "1.5px solid", borderColor: browsecat === c ? "#0071e3" : "#d2d2d7", color: browsecat === c ? "#fff" : "#6e6e73", borderRadius: 20, padding: "6px 14px", cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: "inherit" }}>{c}</button>)}
+        {allCats.map(c => <button key={c} onClick={() => setBrowsecat(c)} style={{ background: browsecat === c ? metal : "#17181C", border: "1px solid", borderColor: browsecat === c ? "transparent" : "#2C2E35", color: browsecat === c ? colors.ink : "#A9ACB6", borderRadius: 20, padding: "6px 14px", cursor: "pointer", fontSize: 13.5, fontWeight: 600, fontFamily: "inherit" }}>{c}</button>)}
       </div>
       {filteredSeries.length > 0 && (
         <div style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "#6e6e73", marginBottom: 8, textTransform: "uppercase", letterSpacing: 1 }}>סדרות ({filteredSeries.length})</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#A9ACB6", marginBottom: 8, textTransform: "uppercase", letterSpacing: 1 }}>סדרות ({filteredSeries.length})</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10 }}>
             {filteredSeries.map(name => {
               const s = seriesMap[name];
               return (
-                <div key={name} onClick={() => onEdit(s.episodes[0])} style={{ cursor: "pointer", borderRadius: 12, overflow: "hidden", aspectRatio: "2/3", background: "#e8e8e8", position: "relative" }}>
+                <div key={name} onClick={() => onEdit(s.episodes[0])} style={{ cursor: "pointer", borderRadius: 22, overflow: "hidden", aspectRatio: "2/3", background: "#1E2026", position: "relative" }}>
                   {s.thumbnail_url ? <img src={s.thumbnail_url} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>📺</div>}
                   <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "linear-gradient(transparent,rgba(0,0,0,.85))", padding: "16px 8px 8px" }}>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: "#fff" }}>{name}</div>
-                    <div style={{ fontSize: 9, color: "rgba(255,255,255,.7)" }}>{s.episodes.length} פרקים</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>{name}</div>
+                    <div style={{ fontSize: 11.5, color: "rgba(255,255,255,.7)" }}>{s.episodes.length} פרקים</div>
                   </div>
                 </div>
               );
@@ -939,13 +943,13 @@ function AdminBrowseTab({ movies, seriesMap, existingSeriesNames, categories, on
       )}
       {filteredMovies.length > 0 && (
         <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "#6e6e73", marginBottom: 8, textTransform: "uppercase", letterSpacing: 1 }}>סרטים ({filteredMovies.length})</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#A9ACB6", marginBottom: 8, textTransform: "uppercase", letterSpacing: 1 }}>סרטים ({filteredMovies.length})</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10 }}>
             {filteredMovies.map(m => (
-              <div key={m.id} onClick={() => onEdit(m)} style={{ cursor: "pointer", borderRadius: 12, overflow: "hidden", aspectRatio: "2/3", background: "#e8e8e8", position: "relative" }}>
+              <div key={m.id} onClick={() => onEdit(m)} style={{ cursor: "pointer", borderRadius: 22, overflow: "hidden", aspectRatio: "2/3", background: "#1E2026", position: "relative" }}>
                 {m.thumbnail_url ? <img src={m.thumbnail_url} alt={m.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>🎬</div>}
                 <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "linear-gradient(transparent,rgba(0,0,0,.85))", padding: "16px 8px 8px" }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: "#fff" }}>{m.title}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>{m.title}</div>
                 </div>
               </div>
             ))}
@@ -960,29 +964,29 @@ function AdminSeriesSection({ serName, episodes, onEdit, onDelete, onDeleteSerie
   const [open, setOpen] = useState(false);
   const sortedEps = [...episodes].sort((a, b) => ((a.season_number || 1) - (b.season_number || 1)) || ((a.episode_number || 0) - (b.episode_number || 0)));
   return (
-    <div style={{ borderTop: "1px solid #F5F5F7" }}>
+    <div style={{ borderTop: "1px solid #26282E" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "11px 16px", cursor: "pointer" }} onClick={() => setOpen(o => !o)}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {episodes[0]?.thumbnail_url ? <img src={episodes[0].thumbnail_url} style={{ width: 32, height: 46, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} alt="" /> : <div style={{ width: 32, height: 46, borderRadius: 6, background: "#F0F0F5", flexShrink: 0 }} />}
+          {episodes[0]?.thumbnail_url ? <img src={episodes[0].thumbnail_url} style={{ width: 32, height: 46, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} alt="" /> : <div style={{ width: 32, height: 46, borderRadius: 6, background: "#1E2026", flexShrink: 0 }} />}
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>{serName}</div>
-            <div style={{ fontSize: 10, color: "#6e6e73", marginTop: 1 }}>{episodes.length} פרקים</div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>{serName}</div>
+            <div style={{ fontSize: 12, color: "#A9ACB6", marginTop: 1 }}>{episodes.length} פרקים</div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <button onClick={e => { e.stopPropagation(); onDeleteSeries && onDeleteSeries(serName, episodes); }} style={{ background: "none", border: "none", color: "#ff3b30", cursor: "pointer", fontSize: 18, padding: 4 }}>🗑️</button>
-          {open ? <ChevronUp size={16} color="#6e6e73" /> : <ChevronDown size={16} color="#6e6e73" />}
+          <button onClick={e => { e.stopPropagation(); onDeleteSeries && onDeleteSeries(serName, episodes); }} style={{ background: "none", border: "none", color: "#FF6A6B", cursor: "pointer", fontSize: 18, padding: 4 }}>🗑️</button>
+          {open ? <ChevronUp size={16} color="#A9ACB6" /> : <ChevronDown size={16} color="#A9ACB6" />}
         </div>
       </div>
       {open && sortedEps.map(ep => (
-        <div key={ep.id} style={{ display: "flex", gap: 10, padding: "10px 16px", alignItems: "center", borderTop: "1px solid #F5F5F7", background: "#FAFAFA" }}>
+        <div key={ep.id} style={{ display: "flex", gap: 10, padding: "10px 16px", alignItems: "center", borderTop: "1px solid #26282E", background: "#141519" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>ע{ep.season_number || 1}פ{ep.episode_number || "?"} — {ep.title}</div>
-            <div style={{ fontSize: 10, color: "#6e6e73", marginTop: 1 }}>{ep.type || "direct"}</div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>ע{ep.season_number || 1}פ{ep.episode_number || "?"} — {ep.title}</div>
+            <div style={{ fontSize: 12, color: "#A9ACB6", marginTop: 1 }}>{ep.type || "direct"}</div>
           </div>
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-            <button onClick={() => onEdit(ep)} style={{ background: "#F0F0F5", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>✏️</button>
-            <button onClick={() => onDelete(ep.id)} disabled={deleting === ep.id} style={{ background: "#F0F0F5", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>
+            <button onClick={() => onEdit(ep)} style={{ background: "#1E2026", border: "1px solid #33363E", borderRadius: 14, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>✏️</button>
+            <button onClick={() => onDelete(ep.id)} disabled={deleting === ep.id} style={{ background: "#1E2026", border: "1px solid #33363E", borderRadius: 14, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>
               {deleting === ep.id ? <Loader2 size={13} style={{ animation: "spin .6s linear infinite" }} /> : "🗑️"}
             </button>
           </div>
@@ -995,21 +999,21 @@ function AdminSeriesSection({ serName, episodes, onEdit, onDelete, onDeleteSerie
 function AdminCategorySection({ catName, items, onEdit, onDelete, deleting }) {
   const [open, setOpen] = useState(true);
   return (
-    <div style={{ marginBottom: 12, background: "#fff", borderRadius: 16, boxShadow: "0 2px 12px rgba(0,0,0,.06)", overflow: "hidden" }}>
-      <button onClick={() => setOpen(!open)} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "#F0F0F5", border: "none", cursor: "pointer", fontFamily: "inherit" }}>
-        <span style={{ fontSize: 14, fontWeight: 700 }}>{catName} <span style={{ color: "#6e6e73", fontWeight: 400, fontSize: 12 }}>({items.length})</span></span>
-        {open ? <ChevronUp size={16} color="#6e6e73" /> : <ChevronDown size={16} color="#6e6e73" />}
+    <div style={{ marginBottom: 12, background: "#111216", borderRadius: 28, boxShadow: "0 0 0 1px #2C2E35", overflow: "hidden" }}>
+      <button onClick={() => setOpen(!open)} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "#1E2026", border: "none", cursor: "pointer", fontFamily: "inherit" }}>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>{catName} <span style={{ color: "#A9ACB6", fontWeight: 400, fontSize: 13.5 }}>({items.length})</span></span>
+        {open ? <ChevronUp size={16} color="#A9ACB6" /> : <ChevronDown size={16} color="#A9ACB6" />}
       </button>
       {open && items.map(item => (
-        <div key={item.id} style={{ display: "flex", gap: 10, padding: 12, alignItems: "center", borderTop: "1px solid #F5F5F7" }}>
-          {item.thumbnail_url ? <img src={item.thumbnail_url} style={{ width: 36, height: 52, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} alt="" onError={e => e.target.style.display = "none"} /> : <div style={{ width: 36, height: 52, borderRadius: 8, background: "#F0F0F5", flexShrink: 0 }} />}
+        <div key={item.id} style={{ display: "flex", gap: 10, padding: 12, alignItems: "center", borderTop: "1px solid #26282E" }}>
+          {item.thumbnail_url ? <img src={item.thumbnail_url} style={{ width: 36, height: 52, borderRadius: 14, objectFit: "cover", flexShrink: 0 }} alt="" onError={e => e.target.style.display = "none"} /> : <div style={{ width: 36, height: 52, borderRadius: 14, background: "#1E2026", flexShrink: 0 }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.title}</div>
-            <div style={{ fontSize: 10, color: "#6e6e73", marginTop: 2 }}>{item.year || ""} {item.type || ""}</div>
+            <div style={{ fontSize: 15, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.title}</div>
+            <div style={{ fontSize: 12, color: "#A9ACB6", marginTop: 2 }}>{item.year || ""} {item.type || ""}</div>
           </div>
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-            <button onClick={() => onEdit(item)} style={{ background: "#F0F0F5", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>✏️</button>
-            <button onClick={() => onDelete(item.id)} disabled={deleting === item.id} style={{ background: "#F0F0F5", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>
+            <button onClick={() => onEdit(item)} style={{ background: "#1E2026", border: "1px solid #33363E", borderRadius: 14, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>✏️</button>
+            <button onClick={() => onDelete(item.id)} disabled={deleting === item.id} style={{ background: "#1E2026", border: "1px solid #33363E", borderRadius: 14, padding: "5px 8px", cursor: "pointer", fontSize: 14 }}>
               {deleting === item.id ? <Loader2 size={13} style={{ animation: "spin .6s linear infinite" }} /> : "🗑️"}
             </button>
           </div>
@@ -1032,13 +1036,13 @@ function KalturaRefreshPanel({ movies, cardStyle, dot, MovieEntity }) {
     setStatus(`✅ רועננו ${done} קישורי Kaltura!`); setRefreshing(false); setTimeout(() => setStatus(""), 4000);
   };
   return (
-    <div style={{ ...cardStyle, border: "2px solid #e50914" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#e50914" }}>{dot} רענון קישורי Kaltura</div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>יש כרגע <strong>{kalturaMovies.length}</strong> קישורי Kaltura.</div>
-      <button onClick={handleRefresh} disabled={refreshing || !kalturaMovies.length} style={{ width: "100%", background: refreshing ? "#aaa" : "#e50914", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: refreshing ? "default" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>{dot} רענון קישורי Kaltura</div>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 14 }}>יש כרגע <strong>{kalturaMovies.length}</strong> קישורי Kaltura.</div>
+      <button onClick={handleRefresh} disabled={refreshing || !kalturaMovies.length} style={{ width: "100%", background: refreshing ? "#33353D" : metal, color: colors.ink, border: "none", borderRadius: 999, padding: 13, fontSize: 14, fontWeight: 700, cursor: refreshing ? "default" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
         {refreshing ? <><Loader2 size={14} style={{ animation: "spin .6s linear infinite" }} /> מרענן...</> : "🔄 רענן קישורים עכשיו"}
       </button>
-      {status && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: "#f0fff4", color: "#1a7a3a" }}>{status}</div>}
+      {status && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: "rgba(60,191,138,0.13)", color: "#6FDDB0" }}>{status}</div>}
     </div>
   );
 }
@@ -1058,14 +1062,14 @@ function BulkImportPanel({ loadMovies, cardStyle, inp, dot, MovieEntity }) {
     await loadMovies(); setStatus(`✅ יובאו ${done} פריטים!`); setImporting(false); setText(""); setTimeout(() => setStatus(""), 4000);
   };
   return (
-    <div style={{ ...cardStyle, border: "2px solid #ff9500" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#ff9500" }}>{dot} ייבוא מרוכז (JSON)</div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 12 }}>הדבק מערך JSON של תכנים לייבוא מרוכז</div>
-      <textarea value={text} onChange={e => setText(e.target.value)} rows={5} placeholder={'[{"title":"...", "category":"...", "video_url":"..."}]'} dir="ltr" style={{ ...inp, resize: "vertical", marginBottom: 10, fontFamily: "monospace", fontSize: 11 }} />
-      <button onClick={handleImport} disabled={importing || !text.trim()} style={{ width: "100%", background: importing ? "#aaa" : "#ff9500", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: importing ? "default" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>{dot} ייבוא מרוכז (JSON)</div>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 12 }}>הדבק מערך JSON של תכנים לייבוא מרוכז</div>
+      <textarea value={text} onChange={e => setText(e.target.value)} rows={5} placeholder={'[{"title":"...", "category":"...", "video_url":"..."}]'} dir="ltr" style={{ ...inp, resize: "vertical", marginBottom: 10, fontFamily: "monospace", fontSize: 13 }} />
+      <button onClick={handleImport} disabled={importing || !text.trim()} style={{ width: "100%", background: importing ? "#33353D" : metal, color: colors.ink, border: "none", borderRadius: 999, padding: 13, fontSize: 14, fontWeight: 700, cursor: importing ? "default" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
         {importing ? <><Loader2 size={14} style={{ animation: "spin .6s linear infinite" }} /> מייבא...</> : "📥 ייבא JSON"}
       </button>
-      {status && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: status.startsWith("✅") ? "#f0fff4" : "#fff5f5", color: status.startsWith("✅") ? "#1a7a3a" : "#c0392b" }}>{status}</div>}
+      {status && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: status.startsWith("✅") ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: status.startsWith("✅") ? "#6FDDB0" : "#FF6A6B" }}>{status}</div>}
     </div>
   );
 }
@@ -1088,21 +1092,21 @@ function MergeSeriesPanel({ movies, loadMovies, cardStyle, inp, dot, MovieEntity
     setMerging(false); setTimeout(() => setStatus(""), 3000);
   };
   return (
-    <div style={{ ...cardStyle, border: "2px solid #af52de" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#af52de" }}>{dot} מיזוג סדרות</div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>מזג פרקים מסדרה אחת לתוך אחרת</div>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>{dot} מיזוג סדרות</div>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 14 }}>מזג פרקים מסדרה אחת לתוך אחרת</div>
       <div style={{ marginBottom: 10 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>מ-סדרה (תימחק)</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>מ-סדרה (תימחק)</label>
         <ZSelect value={from} onChange={setFrom} options={opts(seriesNames)} style={inp} />
       </div>
       <div style={{ marginBottom: 14 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>לתוך סדרה (תישאר)</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>לתוך סדרה (תישאר)</label>
         <ZSelect value={to} onChange={setTo} options={opts(seriesNames)} style={inp} />
       </div>
-      <button onClick={handleMerge} disabled={merging} style={{ width: "100%", background: merging ? "#aaa" : "#af52de", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: merging ? "default" : "pointer", fontFamily: "inherit" }}>
+      <button onClick={handleMerge} disabled={merging} style={{ width: "100%", background: merging ? "#33353D" : metal, color: colors.ink, border: "none", borderRadius: 999, padding: 13, fontSize: 14, fontWeight: 700, cursor: merging ? "default" : "pointer", fontFamily: "inherit" }}>
         {merging ? "ממזג..." : "🔀 מזג סדרות"}
       </button>
-      {status && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: status.startsWith("✅") ? "#f0fff4" : "#fff5f5", color: status.startsWith("✅") ? "#1a7a3a" : "#c0392b" }}>{status}</div>}
+      {status && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: status.startsWith("✅") ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: status.startsWith("✅") ? "#6FDDB0" : "#FF6A6B" }}>{status}</div>}
     </div>
   );
 }
@@ -1114,26 +1118,26 @@ function FindByTypePanel({ movies, cardStyle, inp, dot, onEdit }) {
   const seriesNames = [...new Set(movies.filter(m => m.series_name).map(m => m.series_name))].sort();
   const results = movies.filter(m => m.type === selectedType && (selectedSeries === "הכל" || m.series_name === selectedSeries)).sort((a, b) => (a.season_number || 1) - (b.season_number || 1) || (a.episode_number || 0) - (b.episode_number || 0));
   return (
-    <div style={{ ...cardStyle, border: "2px solid #ff3b30" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#ff3b30" }}>{dot} מצא פרקים לפי סוג קישור</div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 12 }}>מצא את כל הפרקים עם סוג קישור מסוים כדי לעדכן אותם</div>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>{dot} מצא פרקים לפי סוג קישור</div>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 12 }}>מצא את כל הפרקים עם סוג קישור מסוים כדי לעדכן אותם</div>
       <div style={{ marginBottom: 10 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
         <ZSelect value={selectedSeries} onChange={setSelectedSeries} options={[{ value: "הכל", label: "כל הסדרות והסרטים" }, ...opts(seriesNames)]} style={inp} />
       </div>
       <div style={{ marginBottom: 14 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סוג קישור ({results.length} תוצאות)</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>סוג קישור ({results.length} תוצאות)</label>
         <ZSelect value={selectedType} onChange={setSelectedType} options={Object.entries(typeLabels).map(([value, label]) => ({ value, label }))} style={inp} />
       </div>
       {results.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto" }}>
           {results.map(m => (
-            <div key={m.id} onClick={() => onEdit(m)} style={{ display: "flex", gap: 10, padding: "8px 10px", background: "#F5F5F7", borderRadius: 10, cursor: "pointer", alignItems: "center" }}>
+            <div key={m.id} onClick={() => onEdit(m)} style={{ display: "flex", gap: 10, padding: "8px 10px", background: "#1A1B20", borderRadius: 20, cursor: "pointer", alignItems: "center" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.title}</div>
-                {m.series_name && <div style={{ fontSize: 10, color: "#6e6e73" }}>ע{m.season_number}פ{m.episode_number} | {m.series_name}</div>}
+                <div style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.title}</div>
+                {m.series_name && <div style={{ fontSize: 12, color: "#A9ACB6" }}>ע{m.season_number}פ{m.episode_number} | {m.series_name}</div>}
               </div>
-              <span style={{ fontSize: 12, color: "#0071e3", flexShrink: 0 }}>✏️</span>
+              <span style={{ fontSize: 13.5, color: "#FF6A6B", flexShrink: 0 }}>✏️</span>
             </div>
           ))}
         </div>
@@ -1159,21 +1163,21 @@ function SeriesCategoryPanel({ movies, categories, saveCats, loadMovies, cardSty
     setLoading(false); setTimeout(() => setStatus(""), 4000);
   };
   return (
-    <div style={{ ...cardStyle, border: "2px solid #5e5ce6" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#5e5ce6" }}>{dot} הגדר קטגוריה לסדרה שלמה</div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>כל הפרקים יתעדכנו בבת אחת</div>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>{dot} הגדר קטגוריה לסדרה שלמה</div>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 14 }}>כל הפרקים יתעדכנו בבת אחת</div>
       <div style={{ marginBottom: 10 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>סדרה</label>
         <ZSelect value={bulkSeries} onChange={setBulkSeries} options={opts(seriesNames)} style={inp} />
       </div>
       <div style={{ marginBottom: 14 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>קטגוריה</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>קטגוריה</label>
         <ZSelect value={bulkCat} onChange={setBulkCat} options={opts(categories)} style={inp} />
       </div>
-      <button onClick={handleAssign} disabled={loading} style={{ width: "100%", background: loading ? "#aaa" : "#5e5ce6", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: loading ? "default" : "pointer", fontFamily: "inherit" }}>
+      <button onClick={handleAssign} disabled={loading} style={{ width: "100%", background: loading ? "#33353D" : metal, color: colors.ink, border: "none", borderRadius: 999, padding: 13, fontSize: 14, fontWeight: 700, cursor: loading ? "default" : "pointer", fontFamily: "inherit" }}>
         {loading ? "מעדכן..." : "🏷️ עדכן קטגוריה לסדרה"}
       </button>
-      {status && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: status.startsWith("✅") ? "#f0fff4" : "#fff5f5", color: status.startsWith("✅") ? "#1a7a3a" : "#c0392b" }}>{status}</div>}
+      {status && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: status.startsWith("✅") ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: status.startsWith("✅") ? "#6FDDB0" : "#FF6A6B" }}>{status}</div>}
     </div>
   );
 }
@@ -1196,18 +1200,18 @@ function ExportContentPanel({ movies, cardStyle, dot, inp }) {
     setStatus(`✅ יוצאו ${filtered.length} תכנים (CSV)`); setTimeout(() => setStatus(""), 3000);
   };
   return (
-    <div style={{ ...cardStyle, border: "2px solid #34c759" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#34c759" }}>{dot} ייצוא תכנים</div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14 }}>{movies.length} תכנים במאגר</div>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>{dot} ייצוא תכנים</div>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 14 }}>{movies.length} תכנים במאגר</div>
       <div style={{ marginBottom: 14 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>סנן לפי קטגוריה</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>סנן לפי קטגוריה</label>
         <ZSelect value={filter} onChange={setFilter} options={opts(categories)} style={inp} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <button onClick={exportJSON} style={{ flex: 1, background: "#34c759", color: "#fff", border: "none", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>📤 JSON ({filtered.length})</button>
-        <button onClick={exportCSV} style={{ flex: 1, background: "#F0F0F5", color: "#1c1c1e", border: "1.5px solid #d2d2d7", borderRadius: 12, padding: 12, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>📊 CSV</button>
+        <button onClick={exportJSON} style={{ flex: 1, background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>📤 JSON ({filtered.length})</button>
+        <button onClick={exportCSV} style={{ flex: 1, background: "#1E2026", color: "#F0F1F4", border: "1px solid #33363E", borderRadius: 22, padding: 12, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>📊 CSV</button>
       </div>
-      {status && <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: "#f0fff4", color: "#1a7a3a" }}>{status}</div>}
+      {status && <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: "rgba(60,191,138,0.13)", color: "#6FDDB0" }}>{status}</div>}
     </div>
   );
 }
@@ -1266,44 +1270,44 @@ function ApiKeysPanel({ cardStyle, inp, dot }) {
   const apiUrl = `${window.location.origin}/zovex/api`;
 
   return (
-    <div style={{ ...cardStyle, border: "2px solid #0071e3" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center", color: "#0071e3" }}>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center" }}>
         {dot} מפתחות API חיצוניים
       </div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14, lineHeight: 1.7 }}>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 14, lineHeight: 1.7 }}>
         צור מפתח ושלח אותו למי שאתה סומך עליו — הוא יוכל למשוך את כל מאגר הסרטים שלך.<br/>
-        <span style={{ fontFamily: "monospace", fontSize: 10, color: "#0071e3", direction: "ltr", display: "inline-block" }}>
+        <span style={{ fontFamily: "monospace", fontSize: 12, color: "#FF6A6B", direction: "ltr", display: "inline-block" }}>
           GET {apiUrl}?key=YOUR_KEY
         </span>
       </div>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
         <input value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="שם למפתח (למשל: האתר של דני)" style={{ ...inp, flex: 1 }} onKeyDown={e => e.key === "Enter" && handleCreate()} />
-        <button onClick={handleCreate} disabled={creating} style={{ background: "#0071e3", color: "#fff", border: "none", borderRadius: 10, padding: "0 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
+        <button onClick={handleCreate} disabled={creating} style={{ background: metal, color: colors.ink, border: "none", borderRadius: 999, padding: "0 16px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
           {creating ? <Loader2 size={14} style={{ animation: "spin .6s linear infinite" }} /> : "➕"} צור
         </button>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 20, color: "#aaa", fontSize: 13 }}>טוען...</div>
+        <div style={{ textAlign: "center", padding: 20, color: "#858893", fontSize: 15 }}>טוען...</div>
       ) : keys.length === 0 ? (
-        <div style={{ textAlign: "center", padding: 20, color: "#aaa", fontSize: 13 }}>אין מפתחות עדיין — צור אחד כדי להתחיל</div>
+        <div style={{ textAlign: "center", padding: 20, color: "#858893", fontSize: 15 }}>אין מפתחות עדיין — צור אחד כדי להתחיל</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {keys.map(k => (
-            <div key={k.id} style={{ background: "#F5F5F7", borderRadius: 12, padding: 12, border: `1.5px solid ${k.active ? "#d2d2d7" : "#ffd0d0"}` }}>
+            <div key={k.id} style={{ background: "#1A1B20", borderRadius: 22, padding: 12, border: `1px solid ${k.active ? "#33363E" : "rgba(224,16,25,0.45)"}` }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700 }}>{k.name}</span>
-                  <span style={{ fontSize: 10, color: k.active ? "#34c759" : "#ff3b30", fontWeight: 700, background: k.active ? "#e8f9ee" : "#fff0f0", padding: "2px 8px", borderRadius: 8 }}>{k.active ? "פעיל" : "מושבת"}</span>
+                  <span style={{ fontSize: 15, fontWeight: 700 }}>{k.name}</span>
+                  <span style={{ fontSize: 12, color: k.active ? "#6FDDB0" : "#FF6A6B", fontWeight: 700, background: k.active ? "rgba(60,191,138,0.16)" : "rgba(224,16,25,0.16)", padding: "2px 8px", borderRadius: 14 }}>{k.active ? "פעיל" : "מושבת"}</span>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <button onClick={() => toggleActive(k)} style={{ background: "none", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 11, fontFamily: "inherit", color: "#6e6e73" }}>{k.active ? "השבת" : "הפעל"}</button>
-                  <button onClick={() => handleDelete(k.id)} style={{ background: "none", border: "1.5px solid #d2d2d7", borderRadius: 8, padding: "4px 8px", cursor: "pointer", color: "#ff3b30" }}>🗑️</button>
+                  <button onClick={() => toggleActive(k)} style={{ background: "none", border: "1px solid #33363E", borderRadius: 14, padding: "4px 10px", cursor: "pointer", fontSize: 13, fontFamily: "inherit", color: "#A9ACB6" }}>{k.active ? "השבת" : "הפעל"}</button>
+                  <button onClick={() => handleDelete(k.id)} style={{ background: "none", border: "1px solid #33363E", borderRadius: 14, padding: "4px 8px", cursor: "pointer", color: "#FF6A6B" }}>🗑️</button>
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", borderRadius: 8, padding: "8px 10px", border: "1px solid #e8e8e8" }}>
-                <code style={{ flex: 1, fontSize: 11, fontFamily: "monospace", color: "#333", direction: "ltr", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#111216", borderRadius: 14, padding: "8px 10px", border: "1px solid #2C2E35" }}>
+                <code style={{ flex: 1, fontSize: 13, fontFamily: "monospace", color: "#F0F1F4", direction: "ltr", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {visibleKeys[k.id] ? k.key : "••••••••••••••••••••••••••••••"}
                 </code>
                 <button onClick={() => setVisibleKeys(s => ({ ...s, [k.id]: !s[k.id] }))} style={{ background: "none", border: "none", cursor: "pointer", padding: 4 }}>
@@ -1318,7 +1322,7 @@ function ApiKeysPanel({ cardStyle, inp, dot }) {
         </div>
       )}
       {status.message && (
-        <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: status.type === "success" ? "#f0fff4" : "#fff5f5", color: status.type === "success" ? "#1a7a3a" : "#ff3b30" }}>
+        <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: status.type === "success" ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: status.type === "success" ? "#6FDDB0" : "#FF6A6B" }}>
           {status.message}
         </div>
       )}
@@ -1424,31 +1428,31 @@ function AutoSlugPanel({ movies, loadMovies, cardStyle, inp, dot, MovieEntity })
   const targetsCount = getTargets().length;
 
   return (
-    <div style={{ ...cardStyle, border: "2px solid #ff9500" }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center", color: "#ff9500" }}>
+    <div style={cardStyle}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8, display: "flex", alignItems: "center" }}>
         {dot} תרגום אוטומטי לכתובות URL (Groq AI)
       </div>
-      <div style={{ fontSize: 11, color: "#6e6e73", marginBottom: 14, lineHeight: 1.7 }}>
+      <div style={{ fontSize: 13, color: "#A9ACB6", marginBottom: 14, lineHeight: 1.7 }}>
         ייצור אוטומטי של כתובות URL באנגלית לכל הסדרות והסרטים שעדיין אין להם.<br/>
         כרגע <strong>{targetsCount}</strong> פריטים זקוקים לכתובת URL.
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <label style={{ display: "block", fontSize: 11, color: "#6e6e73", marginBottom: 5, fontWeight: 700 }}>Groq API Key</label>
+        <label style={{ display: "block", fontSize: 13, color: "#A9ACB6", marginBottom: 5, fontWeight: 700 }}>Groq API Key</label>
         <input type="password" value={groqKey} onChange={e => setGroqKey(e.target.value)} placeholder="gsk_..." dir="ltr" style={inp} />
       </div>
-      <button onClick={saveKey} style={{ width: "100%", background: "#F0F0F5", color: "#1c1c1e", border: "1.5px solid #d2d2d7", borderRadius: 10, padding: 10, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginBottom: 14 }}>
+      <button onClick={saveKey} style={{ width: "100%", background: "#1E2026", color: "#F0F1F4", border: "1px solid #33363E", borderRadius: 20, padding: 10, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginBottom: 14 }}>
         שמור מפתח
       </button>
 
-      <button onClick={handleRun} disabled={running || targetsCount === 0} style={{ width: "100%", background: running ? "#aaa" : "#ff9500", color: "#fff", border: "none", borderRadius: 12, padding: 13, fontSize: 14, fontWeight: 700, cursor: running ? "default" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+      <button onClick={handleRun} disabled={running || targetsCount === 0} style={{ width: "100%", background: running ? "#33353D" : metal, color: colors.ink, border: "none", borderRadius: 999, padding: 13, fontSize: 14, fontWeight: 700, cursor: running ? "default" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
         {running
           ? <><Loader2 size={14} style={{ animation: "spin .6s linear infinite" }} /> מתרגם... ({progress.done}/{progress.total})</>
           : `🌐 תרגם ${targetsCount} פריטים אוטומטית`}
       </button>
 
       {running && (
-        <div style={{ marginTop: 10, height: 6, background: "#F0F0F5", borderRadius: 4, overflow: "hidden" }}>
+        <div style={{ marginTop: 10, height: 6, background: "#1E2026", borderRadius: 4, overflow: "hidden" }}>
           <div style={{ height: "100%", background: "#ff9500", width: `${(progress.done / Math.max(progress.total, 1)) * 100}%`, transition: "width 0.3s" }} />
         </div>
       )}
@@ -1456,9 +1460,9 @@ function AutoSlugPanel({ movies, loadMovies, cardStyle, inp, dot, MovieEntity })
       {log.length > 0 && (
         <div style={{ marginTop: 12, maxHeight: 200, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
           {log.map((l, i) => (
-            <div key={i} style={{ fontSize: 11, padding: "6px 10px", borderRadius: 8, background: l.ok ? "#f0fff4" : "#fff5f5", display: "flex", justifyContent: "space-between", gap: 8 }}>
-              <span style={{ color: "#333", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
-              <span style={{ color: l.ok ? "#1a7a3a" : "#c0392b", fontFamily: "monospace", direction: "ltr", flexShrink: 0 }}>
+            <div key={i} style={{ fontSize: 13, padding: "6px 10px", borderRadius: 14, background: l.ok ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ color: "#F0F1F4", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
+              <span style={{ color: l.ok ? "#6FDDB0" : "#FF6A6B", fontFamily: "monospace", direction: "ltr", flexShrink: 0 }}>
                 {l.ok ? l.slug : "שגיאה"}
               </span>
             </div>
@@ -1467,7 +1471,7 @@ function AutoSlugPanel({ movies, loadMovies, cardStyle, inp, dot, MovieEntity })
       )}
 
       {status.message && (
-        <div style={{ marginTop: 10, borderRadius: 10, padding: "10px 12px", fontSize: 12, background: status.type === "success" ? "#f0fff4" : "#fff5f5", color: status.type === "success" ? "#1a7a3a" : "#ff3b30" }}>
+        <div style={{ marginTop: 10, borderRadius: 20, padding: "10px 12px", fontSize: 13.5, background: status.type === "success" ? "rgba(60,191,138,0.13)" : "rgba(224,16,25,0.14)", color: status.type === "success" ? "#6FDDB0" : "#FF6A6B" }}>
           {status.message}
         </div>
       )}

@@ -6,6 +6,7 @@ import MovieDetail from "@/components/MovieDetail.jsx";
 import SeriesView from "@/components/SeriesView.jsx";
 import { useGoogleAuth, LandingScreen } from "@/components/home/Auth.jsx";
 import ZovexIntro from "@/components/ZovexIntro.jsx";
+import { refreshWall } from "@/components/cinemaAssets";
 import HomePage from "@/components/home/HomePage.jsx";
 import LiveTV from "@/components/LiveTV.jsx";
 import AdminLoginScreen from "@/components/home/AdminLoginScreen.jsx";
@@ -23,6 +24,7 @@ import { useCategories } from "@/components/home/useCategories";
 import { useIsDesktop } from "@/components/home/useIsDesktop";
 import { ls, lsSet, lsDel, lsJson, SPIN } from "@/components/home/helpers";
 import { useAccessCheck } from "@/components/home/useAccessCheck";
+import { colors, btnMetal, btnGhost, rimmed } from "@/theme/tokens";
 
 const SECRET_TRIGGER = "ZovexAdmin2026";
 
@@ -41,18 +43,18 @@ export default function Home() {
   // חסימה: מסך במקום התוכן, לפני כל שאר המסכים. נבדק רק למי שמחובר
   // עם מייל — אורח אינו נחסם, כי אין את מי לחסום.
   if (access.blocked) return (
-    <div dir="rtl" style={{ position: "fixed", inset: 0, background: "#07070C", zIndex: 99999,
+    <div dir="rtl" style={{ position: "fixed", inset: 0, background: `radial-gradient(90% 50% at 50% 0%, rgba(194,10,18,0.36), transparent 70%), ${colors.bg}`, zIndex: 99999,
                             display: "flex", flexDirection: "column", alignItems: "center",
                             justifyContent: "center", gap: 18, padding: 24, textAlign: "center" }}>
       <div style={{ fontSize: 54 }}>🚫</div>
-      <div style={{ color: "#fff", fontSize: 21, fontWeight: 800, fontFamily: "Arial" }}>
+      <div style={{ color: colors.text, fontSize: 25, fontWeight: 800 }}>
         הגישה שלך נחסמה
       </div>
-      <p style={{ color: "#A6A9B3", fontSize: 15, lineHeight: 1.7, maxWidth: 440, margin: 0,
-                  fontFamily: "Arial", whiteSpace: "pre-wrap" }}>
+      <p style={{ color: colors.textSecondary, fontSize: 16, lineHeight: 1.7, maxWidth: 440, margin: 0,
+                  whiteSpace: "pre-wrap" }}>
         {access.message || "הגישה שלך ל-ZOVEX נחסמה."}
       </p>
-      <div style={{ color: "#737783", fontSize: 13, fontFamily: "Arial" }}>{user?.email}</div>
+      <div style={{ color: colors.textMuted, fontSize: 13.5 }}>{user?.email}</div>
       {/* אין כאן כפתור התנתקות, בכוונה. עם כפתור כזה החסימה חסרת
           ערך: הנחסם מתנתק, מתחבר עם מייל אחר, וממשיך. מי שנחסם
           נשאר חסום. פנייה אלינו היא הדרך היחידה חזרה. */}
@@ -86,6 +88,8 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
 
   // ── state ──
   const { movies, loading, complete, liveChannels, loadMovies } = useMovieLibrary();
+  // תמונות הפתיח: בחירה אקראית חדשה פעם ביום.
+  useEffect(() => { if (!loading && movies.length) refreshWall(movies); }, [loading, movies]);
   const [categories, saveCats] = useCategories(movies);
   const isDesktop = useIsDesktop();
   const [searchTerm, setSearchTerm] = useState("");
@@ -314,10 +318,63 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
     if (found) setLiveChannel(found);
   }, [slug, episode, liveChannels]);
 
+  // מסך הבית. פונקציה אחת לשתי הכתובות ("/" ו-"/search"), כדי ש-React ישמור
+  // על אותו HomePage במעבר ביניהן והלשוניות יישארו טעונות.
+  const homeTree = (resumeModal, donationModal) => (
+    <>
+      {resumeModal}
+      {donationModal || (showDonation && !showAdmin && slug === "search"
+        ? <DonationModalView onContinue={() => { setShowDonation(false); pendingAction && pendingAction(); }} /> : null)}
+
+      {/* ── Live Player — נפתח מתוך קטגוריית "שידורים חיים", דרך אותו נגן מאוחד כמו כל שאר התוכן ── */}
+      {showLivePlayer && (
+        <CustomVideoPlayer
+          movie={{ ...showLivePlayer, is_live: true }}
+          // סגירת הנגן מחזירה לדף הערוץ, לא למסך הבית — הצופה בא משם
+          // ורוצה לראות מה משודר בהמשך. רק אם הגיע לנגן בלי לעבור בדף
+          // (למשל מקישור ישיר) חוזרים הביתה.
+          onClose={() => {
+            setShowLivePlayer(null);
+            if (!liveChannel) window.history.replaceState(null, "", import.meta.env.BASE_URL);
+          }}
+        />
+      )}
+
+      <HomePage
+        user={user}
+        onLogout={onLogout}
+        loginWithGoogle={loginWithGoogle}
+        searchTerm={searchTerm}
+        setSearchTerm={setSearchTerm}
+        selectedCategory={selectedCategory}
+        setSelectedCategory={setSelectedCategory}
+        allCategories={allCategories}
+        refreshHistory={refreshHistory}
+        onOpenSearch={() => navigate("/search")}
+        onSearch={slug === "search"}
+        onLeaveSearch={() => navigate("/")}
+        ready={!loading}
+        onLogoClick={onLogoClick}
+        movies={movies}
+        seriesMap={seriesMap}
+        liveChannels={liveChannels}
+        favIds={favIds}
+        isDesktop={isDesktop}
+        handleItemClick={handleItemClick}
+        onHeroPlay={handleHeroPlay}
+        handleContinueWatchingClick={handleContinueWatchingClick}
+        history={history}
+      />
+    </>
+  );
+
   // ── early returns ──
   // ── דף החיפוש ──
   // כמו מסך החיפוש באפליקציה: מסך משלו, ולא שכבה מעל דף הבית. הניווט
   // דרך ה-URL כדי שכפתור "חזור" של הדפדפן יעבוד כמצופה.
+  // בטלפון החיפוש הוא אחת הלשוניות של HomePage (כדי שאפשר יהיה להחליק אליו
+  // וממנו); במחשב ובטלוויזיה הוא נשאר מסך נפרד.
+  if (slug === "search" && !isWideLayout()) return homeTree(null, null);
   if (slug === "search") {
     return (
       <>
@@ -350,8 +407,8 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
   if (kalturaRefreshing) return (
     <div style={{ position: "fixed", inset: 0, background: "#000", zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20 }}>
       <style>{SPIN}</style>
-      <div style={{ width: 56, height: 56, border: "4px solid rgba(255,255,255,0.15)", borderTop: "4px solid #e91e63", borderRadius: "50%", animation: "spin 0.9s linear infinite" }} />
-      <p style={{ color: "#fff", fontSize: 15, fontFamily: "Arial", margin: 0 }}>מכין סרטון...</p>
+      <div style={{ width: 56, height: 56, border: "4px solid rgba(255,255,255,0.15)", borderTop: `4px solid ${colors.primary}`, borderRadius: "50%", animation: "spin 0.9s linear infinite" }} />
+      <p style={{ color: "#fff", fontSize: 16, margin: 0 }}>מכין סרטון...</p>
     </div>
   );
 
@@ -396,11 +453,11 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
     && !complete && !selectedMovie && !selectedSeries && !playerMovie;
 
   if (loading || waitingForDeepLink) return (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh", background: "#0a0a0a" }}>
+    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh", background: colors.bg }}>
       <style>{SPIN}</style>
       <div style={{ textAlign: "center" }}>
-        <div style={{ width: 50, height: 50, border: "5px solid #222", borderTop: "5px solid #e50914", borderRadius: "50%", animation: "spin 1s linear infinite", margin: "0 auto 15px" }} />
-        <p style={{ color: "#aaa", fontFamily: "Arial" }}>טוען...</p>
+        <div style={{ width: 50, height: 50, border: "4px solid rgba(255,255,255,0.13)", borderTop: `4px solid ${colors.primary}`, borderRadius: "50%", animation: "spin 1s linear infinite", margin: "0 auto 15px" }} />
+        <p style={{ color: colors.textSecondary }}>טוען...</p>
       </div>
     </div>
   );
@@ -433,34 +490,29 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
   // [resume_ask] הדיאלוג מרונדר בכל ענף render, כי לדף הסרט ולדף הסדרה
   // יש return מוקדם משלהם — בלעדיו הוא היה מופיע רק במסך הבית.
   const resumeModal = resumeAsk ? (
-    <div style={{position: "fixed", inset: 0, zIndex: 99999, background: "rgba(0,0,0,.75)",
+    <div style={{position: "fixed", inset: 0, zIndex: 99999, background: "rgba(6,6,8,0.82)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)",
                  display: "flex", alignItems: "center", justifyContent: "center",
                  padding: 20, direction: "rtl"}}
          onClick={() => setResumeAsk(null)}>
-      <div onClick={e => e.stopPropagation()}
-           style={{background: "#1c1c1e", borderRadius: 18, padding: "22px 20px",
-                   maxWidth: 360, width: "100%", textAlign: "center",
-                   border: "1px solid rgba(255,255,255,.1)"}}>
-        <div style={{fontSize: 17, fontWeight: 800, color: "#fff", marginBottom: 6}}>
+      <div onClick={e => e.stopPropagation()} className="zv-pop"
+           style={{...rimmed(colors.surface), borderRadius: 34, padding: "26px 24px 22px",
+                   maxWidth: 380, width: "100%", textAlign: "center",
+                   boxShadow: "0 40px 80px -20px #000"}}>
+        <div style={{fontSize: 21, fontWeight: 800, color: colors.text, marginBottom: 6}}>
           להמשיך מאיפה שעצרת?
         </div>
-        <div style={{fontSize: 13, color: "#aaa", marginBottom: 18}}>
+        <div style={{fontSize: 15, lineHeight: 1.6, color: colors.textSecondary, marginBottom: 20}}>
           {resumeAsk.item._label || resumeAsk.item.title || resumeAsk.item.name}
           <br />עצרת ב-{fmtTime(resumeAsk.position)}
         </div>
         <button onClick={() => { const a = resumeAsk; setResumeAsk(null);
                                  openWithKalturaRefresh(a.item, a.position); }}
-                style={{width: "100%", padding: "13px", borderRadius: 12, border: "none",
-                        background: "#e50914", color: "#fff", fontSize: 15,
-                        fontWeight: 800, cursor: "pointer", fontFamily: "inherit"}}>
-          ▶ המשך מ-{fmtTime(resumeAsk.position)}
+                style={{...btnMetal, width: "100%", padding: "15px", fontSize: 16}}>
+          <span style={{color: colors.playRed}}>▶</span> המשך מ-{fmtTime(resumeAsk.position)}
         </button>
         <button onClick={() => { const a = resumeAsk; setResumeAsk(null);
                                  openWithKalturaRefresh(a.item, 0); }}
-                style={{width: "100%", padding: "12px", borderRadius: 12, marginTop: 9,
-                        border: "1px solid rgba(255,255,255,.15)", background: "transparent",
-                        color: "#ddd", fontSize: 14, fontWeight: 700,
-                        cursor: "pointer", fontFamily: "inherit"}}>
+                style={{...btnGhost, width: "100%", padding: "14px", marginTop: 10, fontSize: 15}}>
           התחל מההתחלה
         </button>
       </div>
@@ -510,47 +562,5 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
   );
 
   // ── Home grid ──
-  return (
-    <>
-      {resumeModal}
-      {donationModal}
-
-      {/* ── Live Player — נפתח מתוך קטגוריית "שידורים חיים", דרך אותו נגן מאוחד כמו כל שאר התוכן ── */}
-      {showLivePlayer && (
-        <CustomVideoPlayer
-          movie={{ ...showLivePlayer, is_live: true }}
-          // סגירת הנגן מחזירה לדף הערוץ, לא למסך הבית — הצופה בא משם
-          // ורוצה לראות מה משודר בהמשך. רק אם הגיע לנגן בלי לעבור בדף
-          // (למשל מקישור ישיר) חוזרים הביתה.
-          onClose={() => {
-            setShowLivePlayer(null);
-            if (!liveChannel) window.history.replaceState(null, "", import.meta.env.BASE_URL);
-          }}
-        />
-      )}
-
-      <HomePage
-        user={user}
-        onLogout={onLogout}
-        loginWithGoogle={loginWithGoogle}
-        searchTerm={searchTerm}
-        setSearchTerm={setSearchTerm}
-        selectedCategory={selectedCategory}
-        setSelectedCategory={setSelectedCategory}
-        allCategories={allCategories}
-        refreshHistory={refreshHistory}
-        onOpenSearch={() => navigate("/search")}
-        onLogoClick={onLogoClick}
-        movies={movies}
-        seriesMap={seriesMap}
-        liveChannels={liveChannels}
-        favIds={favIds}
-        isDesktop={isDesktop}
-        handleItemClick={handleItemClick}
-        onHeroPlay={handleHeroPlay}
-        handleContinueWatchingClick={handleContinueWatchingClick}
-        history={history}
-      />
-    </>
-  );
+  return homeTree(resumeModal, donationModal);
 }

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Check, Search } from "lucide-react";
+import { colors } from "@/theme/tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // בחירה מעוצבת במקום <select> של הדפדפן. ה-select הרגיל פותח בטלפון את
@@ -16,7 +17,6 @@ export default function ZSelect({ value, onChange, options, placeholder = "בח�
   const [pos, setPos] = useState(null);
   const btnRef = useRef(null);
   const listRef = useRef(null);
-  const dark = theme === "dark";
 
   const current = options.find(o => String(o.value) === String(value));
   const shown = useMemo(() => {
@@ -60,9 +60,9 @@ export default function ZSelect({ value, onChange, options, placeholder = "בח�
 
   const pick = v => { setOpen(false); if (String(v) !== String(value)) onChange(v); };
 
-  const panel = dark
-    ? { bg: "rgba(22,26,34,0.98)", border: "rgba(255,255,255,0.12)", text: "#f2f2f7", muted: "#9aa0a8", hover: "rgba(255,255,255,0.07)", sel: "rgba(229,9,36,0.16)", accent: "#FF3348" }
-    : { bg: "#ffffff", border: "#d2d2d7", text: "#1d1d1f", muted: "#86868b", hover: "#f2f2f7", sel: "#e8f1fd", accent: "#0071e3" };
+  // העיצוב החדש כהה בלבד, ולכן שתי ערכות הנושא מקבלות את אותו לוח.
+  const panel = { bg: colors.surfaceElevated, border: colors.glassBorder, text: colors.text, muted: colors.textMuted,
+                  hover: "rgba(255,255,255,0.07)", sel: "rgba(224,16,25,0.16)", accent: colors.primaryHi };
 
   return (
     <>
@@ -85,19 +85,19 @@ export default function ZSelect({ value, onChange, options, placeholder = "בח�
         <div ref={listRef} role="listbox" dir="rtl" style={{
           position: "fixed", zIndex: 5000, left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom,
           maxHeight: pos.maxH, display: "flex", flexDirection: "column", overflow: "hidden",
-          background: panel.bg, border: `1px solid ${panel.border}`, borderRadius: 12,
-          boxShadow: "0 12px 34px rgba(0,0,0,0.22)", fontFamily: "inherit",
+          background: panel.bg, border: `1px solid ${panel.border}`, borderRadius: 24,
+          boxShadow: "0 24px 50px -10px #000", fontFamily: "inherit",
           animation: "zvSelIn 140ms ease-out",
         }}>
           <style>{"@keyframes zvSelIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}"}</style>
           {options.length > 10 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 10px", borderBottom: `1px solid ${panel.border}` }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "11px 16px", borderBottom: `1px solid ${panel.border}` }}>
               <Search size={14} color={panel.muted} />
               <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="חיפוש…"
                 style={{ flex: 1, border: "none", outline: "none", background: "transparent", color: panel.text, fontSize: 13, fontFamily: "inherit" }} />
             </div>
           )}
-          <div style={{ overflowY: "auto", padding: 4 }}>
+          <div style={{ overflowY: "auto", padding: 7 }}>
             {shown.length === 0 && <div style={{ padding: "10px 12px", color: panel.muted, fontSize: 13 }}>אין תוצאות</div>}
             {shown.map(o => {
               const on = String(o.value) === String(value);
@@ -107,7 +107,7 @@ export default function ZSelect({ value, onChange, options, placeholder = "בח�
                   onMouseLeave={e => { if (!on) e.currentTarget.style.background = "transparent"; }}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
-                    padding: "9px 11px", borderRadius: 8, cursor: "pointer", fontSize: 13,
+                    padding: "11px 15px", borderRadius: 99, cursor: "pointer", fontSize: 13,
                     color: on ? panel.accent : panel.text, fontWeight: on ? 700 : 500,
                     background: on ? panel.sel : "transparent",
                   }}>

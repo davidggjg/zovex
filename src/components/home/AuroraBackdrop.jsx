@@ -1,5 +1,8 @@
 import { colors } from "@/theme/tokens";
 
+// העיצוב החדש: אותם שלושה כתמי אור, בצבעי הלוגו — אדום עמוק למעלה ונגיעה
+// של כחול קר בצד השני.
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ה"אורורה" שבראש מסך הבית באפליקציה (theme/components.js → AuroraBackdrop).
 //
@@ -14,7 +17,7 @@ import { colors } from "@/theme/tokens";
 const blob = (size, color, pos) => ({
   position: "absolute", width: size, height: size, borderRadius: "50%",
   // שבעה עיגולים של ‎0.045+k·0.012‎ זה ~0.42 במרכז שדועך לאפס בקצה.
-  background: `radial-gradient(circle, ${color}6B 0%, ${color}40 38%, ${color}17 66%, ${color}00 100%)`,
+  background: `radial-gradient(circle, ${color}73 0%, ${color}3D 38%, ${color}14 66%, ${color}00 100%)`,
   ...pos,
 });
 

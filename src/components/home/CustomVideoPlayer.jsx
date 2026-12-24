@@ -441,12 +441,12 @@ function SkipAnim({ side }) {
     }}>
       <div style={{
         background: "rgba(0,0,0,0.55)", backdropFilter: "blur(8px)",
-        borderRadius: 18, padding: "14px 22px",
+        borderRadius: 30, padding: "16px 26px",
         display: "flex", flexDirection: "column", alignItems: "center", gap: 4,
         border: "1px solid rgba(255,255,255,0.18)"
       }}>
         <span style={{ fontSize: 26, color: "#fff" }}>{side === "forward" ? "▶▶" : "◀◀"}</span>
-        <span style={{ fontSize: 13, color: "#fff", fontWeight: 700, fontFamily: "Arial" }}>
+        <span style={{ fontSize: 13, color: "#fff", fontWeight: 700 }}>
           {side === "forward" ? `+${SKIP_SECONDS}` : `-${SKIP_SECONDS}`} שניות
         </span>
       </div>
@@ -474,22 +474,23 @@ function TopBar({ title, episode, onClose, visible }) {
       <button
         onClick={(e) => { e.stopPropagation(); onClose(); }}
         style={{
-          background: "none", border: "none", color: "#fff",
-          cursor: "pointer", padding: 4, lineHeight: 1,
+          background: "rgba(18,19,23,0.6)", border: "1px solid rgba(255,255,255,0.13)", color: "#fff",
+          width: 46, height: 46, borderRadius: "50%",
+          cursor: "pointer", padding: 0, lineHeight: 1,
           display: "flex", alignItems: "center", justifyContent: "center",
           WebkitTapHighlightColor: "transparent", outline: "none",
         }}
       >
-        <X size={28} strokeWidth={2.5} />
+        <X size={23} strokeWidth={2.4} />
       </button>
 
       {/* title — center */}
       <div style={{ flex: 1, textAlign: "center", paddingTop: 2 }}>
-        <div style={{ color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "Arial", textShadow: "0 1px 6px rgba(0,0,0,0.9)" }}>
+        <div style={{ color: "#fff", fontSize: 18, fontWeight: 700, textShadow: "0 1px 6px rgba(0,0,0,0.9)" }}>
           {title}
         </div>
         {episode && (
-          <div style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, fontFamily: "Arial", marginTop: 2 }}>
+          <div style={{ color: "rgba(255,255,255,0.7)", fontSize: 13.5, marginTop: 2 }}>
             {episode}
           </div>
         )}
@@ -499,13 +500,14 @@ function TopBar({ title, episode, onClose, visible }) {
       <button
         onClick={handleShare}
         style={{
-          background: "none", border: "none", color: "#fff",
-          cursor: "pointer", padding: 4, lineHeight: 1,
+          background: "rgba(18,19,23,0.6)", border: "1px solid rgba(255,255,255,0.13)", color: "#fff",
+          width: 46, height: 46, borderRadius: "50%",
+          cursor: "pointer", padding: 0, lineHeight: 1,
           display: "flex", alignItems: "center", justifyContent: "center",
           WebkitTapHighlightColor: "transparent", outline: "none",
         }}
       >
-        <Share2 size={22} strokeWidth={2} />
+        <Share2 size={20} strokeWidth={2} />
       </button>
     </div>
   );
@@ -825,7 +827,7 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
       {fsError && (
         <div style={{ direction: "rtl", textAlign: "center", marginBottom: 8,
                       background: "rgba(0,0,0,0.75)", color: "#ffd9d9",
-                      border: "1px solid rgba(255,120,120,0.45)", borderRadius: 10,
+                      border: "1px solid rgba(224,16,25,0.55)", borderRadius: 99,
                       padding: "7px 12px", fontSize: 13 }}>
           {fsError}
         </div>
@@ -844,9 +846,9 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
           onTouchMove={(e) => { if (dragging) seek(e); }}
           onTouchEnd={() => setDragging(false)}
         >
-          <div style={{ width: "100%", height: 5, background: "rgba(255,255,255,0.25)", borderRadius: 3, position: "relative" }}>
-            <div style={{ position: "absolute", top: 0, left: 0, height: "100%", width: `${progress}%`, background: "#2f7dfb", borderRadius: 3 }} />
-            <div style={{ position: "absolute", top: "50%", left: `${progress}%`, transform: "translate(-50%,-50%)", width: 16, height: 16, borderRadius: "50%", background: "#2f7dfb", boxShadow: "0 0 6px rgba(47,125,251,0.65)" }} />
+          <div style={{ width: "100%", height: 7, background: "rgba(255,255,255,0.27)", borderRadius: 9, position: "relative" }}>
+            <div style={{ position: "absolute", top: 0, left: 0, height: "100%", width: `${progress}%`, background: "#E01019", borderRadius: 9 }} />
+            <div style={{ position: "absolute", top: "50%", left: `${progress}%`, transform: "translate(-50%,-50%)", width: 19, height: 19, borderRadius: "50%", background: "#fff", boxShadow: "0 0 0 3px rgba(224,16,25,0.45)" }} />
           </div>
         </div>
       )}
@@ -858,12 +860,12 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
             {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
           </button>
           {isLive ? (
-            <span style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12, fontWeight: 900, fontFamily: "Arial" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12, fontWeight: 900 }}>
               <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#e50914", display: "inline-block", animation: "livePulseDot 1.5s ease-in-out infinite" }} />
               LIVE
             </span>
           ) : (
-            <span style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, fontFamily: "Arial", whiteSpace: "nowrap" }}>
+            <span style={{ color: "rgba(255,255,255,0.9)", fontSize: 14, fontWeight: 600, whiteSpace: "nowrap" }}>
               {formatTime(currentTime)} / {formatTime(duration)}
             </span>
           )}
@@ -874,7 +876,7 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
               <Settings size={19} />
               {rate !== 1 && (
                 <span style={{ position: "absolute", bottom: 1, left: "50%", transform: "translateX(-50%)",
-                               fontSize: 9, fontWeight: 800, color: "#8db4ff", letterSpacing: -0.3 }}>
+                               fontSize: 9, fontWeight: 800, color: "#FF6A6B", letterSpacing: -0.3 }}>
                   {rate}x
                 </span>
               )}
@@ -882,18 +884,18 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
           )}
           {rateOpen && !isLive && (
             <div style={{ position: "absolute", bottom: 50, right: 0, zIndex: 60, minWidth: 170,
-                          background: "rgba(22,24,30,0.97)", borderRadius: 14, padding: "10px 8px",
-                          boxShadow: "0 10px 30px rgba(0,0,0,.5)", direction: "rtl" }}>
+                          background: "rgba(18,19,23,0.97)", borderRadius: 26, padding: "14px 10px",
+                          border: "1px solid rgba(255,255,255,0.13)", boxShadow: "0 24px 50px -10px #000", direction: "rtl" }}>
               <div style={{ color: "#9aa0a6", fontSize: 12, padding: "2px 10px 8px", textAlign: "right" }}>
                 {t("player.speed")}
               </div>
               {RATES.map(r => (
                 <div key={r} onClick={e => { e.stopPropagation(); setRate(r); setRateOpen(false); }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
-                           gap: 10, padding: "9px 12px", borderRadius: 9, cursor: "pointer",
-                           fontSize: 15, color: r === rate ? "#8db4ff" : "#e8eaed",
+                           gap: 10, padding: "9px 14px", borderRadius: 99, cursor: "pointer",
+                           fontSize: 15, color: r === rate ? "#FF6A6B" : "#e8eaed",
                            fontWeight: r === rate ? 700 : 400,
-                           background: r === rate ? "rgba(47,109,246,.22)" : "transparent" }}>
+                           background: r === rate ? "rgba(224,16,25,.2)" : "transparent" }}>
                   <span>{r === 1 ? t("player.speedNormal") : r + "x"}</span>
                   <span>{r === rate ? "✓" : ""}</span>
                 </div>
@@ -915,8 +917,8 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
 }
 
 const iconBtn = {
-  background: "none", border: "none", color: "#fff",
-  width: 42, height: 42, borderRadius: "50%", cursor: "pointer",
+  background: "rgba(18,19,23,0.6)", border: "1px solid rgba(255,255,255,0.13)", color: "#fff",
+  width: 44, height: 44, borderRadius: "50%", cursor: "pointer",
   display: "flex", alignItems: "center", justifyContent: "center",
   position: "relative", flexShrink: 0,
   WebkitTapHighlightColor: "transparent",
@@ -932,7 +934,7 @@ const iconBtn = {
 // הטשטוש עם נפילה חזרה: ‎backdrop-filter‎ אינו נתמך בכל מנוע, ואז
 // נשאר רקע כהה אטום למחצה שעדיין עושה את העבודה.
 const centerBtn = {
-  background: "rgba(22,22,26,0.55)",
+  background: "rgba(18,19,23,0.6)",
   backdropFilter: "blur(10px) saturate(140%)",
   WebkitBackdropFilter: "blur(10px) saturate(140%)",
   border: "1px solid rgba(255,255,255,0.14)",
@@ -949,10 +951,11 @@ const centerBtn = {
 // ושאר הכפתורים משניים לו.
 const playBtn = {
   ...centerBtn,
-  width: 72, height: 72,
-  background: "rgba(47,125,251,0.22)",
-  border: "1px solid rgba(47,125,251,0.55)",
-  boxShadow: "0 0 22px rgba(47,125,251,0.35)",
+  width: 84, height: 84,
+  // כמו משולש הנגינה בלוגו: שחור עם טבעת אור אדומה
+  background: "rgba(8,8,10,0.72)",
+  border: "2px solid #F0242B",
+  boxShadow: "0 0 24px -4px rgba(224,16,25,0.55)",
 };
 
 // ─── אייקון הדילוג ─────────────────────────────────────────────
@@ -1022,13 +1025,13 @@ function NextEpisodeButton({ videoRef, onNext, label, videoReady }) {
       onClick={(e) => { e.stopPropagation(); onNext(); }}
       style={{
         position: "absolute", bottom: 96, right: 16, zIndex: 30,
-        background: "rgba(20,20,20,0.88)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)",
-        borderRadius: 12, padding: "12px 18px", fontSize: 14, fontWeight: 700,
+        background: "linear-gradient(168deg,#FAFBFC 0%,#CDD0D7 38%,#A8ABB4 62%,#DFE1E6 100%)", color: "#0C0C0E", border: "none",
+        borderRadius: 999, padding: "14px 24px", fontSize: 15, fontWeight: 800,
         cursor: "pointer", display: "flex", alignItems: "center", gap: 8,
-        backdropFilter: "blur(6px)", fontFamily: "Arial, sans-serif",
+        backdropFilter: "blur(6px)", fontFamily: "inherit",
       }}
     >
-      <SkipForward size={18} fill="white" />
+      <SkipForward size={18} fill="#D40C16" color="#D40C16" />
       {label ? `הפרק הבא: ${label}` : "הפרק הבא"}
     </button>
   );
@@ -1135,7 +1138,7 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
       </div>
       {loading && (
         <div style={{ position: "absolute", top: "50%", left: "50%", width: 56, height: 56, margin: "-28px 0 0 -28px", zIndex: 21, pointerEvents: "none" }}>
-          <div style={{ width: 56, height: 56, boxSizing: "border-box", border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #2f7dfb", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
+          <div style={{ width: 56, height: 56, boxSizing: "border-box", border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #E01019", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
         </div>
       )}
 
@@ -1578,7 +1581,7 @@ function TsPlayer({ src, movie, onClose }) {
         </div>
       )}
       {error && (
-        <div data-ts-error style={{ position: "absolute", inset: 0, zIndex: 6, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#ddd", fontFamily: "Arial", fontSize: 15, lineHeight: 1.6, direction: "rtl" }}>
+        <div data-ts-error style={{ position: "absolute", inset: 0, zIndex: 6, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#ddd", fontSize: 15, lineHeight: 1.6, direction: "rtl" }}>
           {error}
         </div>
       )}
@@ -1607,8 +1610,6 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
 
   // מנקה את שומר-הסף של "נטען אבל תקוע" (ראו armStall למטה) בעת פירוק הנגן
   const stallTimerRef = useRef(null);
-  // [zv-guard] סשן-הניגון המוצפן, אם נפתח. נסגר בפירוק הנגן.
-  const guardRef = useRef(null);
 
   useEffect(() => {
     if (!src || !containerRef.current) return;
@@ -1693,27 +1694,8 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       await shaka.attach(videoEl);
       playerRef.current = { shaka };
 
-      // ── [zv-guard] סשן ניגון מוצפן ─────────────────────────────────
-      // הנגן מפסיק למשוך את הכתובת החתומה ומושך מניפסט שתקף רק לסשן הזה,
-      // עם מקטעים ב-AES-256-CTR שמפוענחים ב-response filter. ‎open‎ מחזיר
-      // null כשההגנה כבויה בשרת או שאין אימות מכשיר — ואז מנגנים כרגיל.
-      //
-      // תנאי: חייב MediaSource. בלי MSE (ספארי ישן על iOS) Shaka מנגן
-      // במצב "src=" ישירות דרך המפענח של המערכת, ה-response filter לא רץ
-      // בכלל — והצופה היה מקבל זרם מוצפן. שם לא נוגעים.
-      let guard = null;
-      const hasMSE = !!(window.MediaSource || window.ManagedMediaSource);
-      if (!isLive && hasMSE && window.zvGuard) {
-        try { guard = await window.zvGuard.open(src); } catch { guard = null; }
-      }
-      if (destroyed) { try { guard?.close(); } catch {} return; }
-      guardRef.current = guard;
-      if (guard) { try { guard.install(shaka); } catch { guard = guardRef.current = null; } }
-      const playSrc = guard ? guard.url : src;
-
       // נגן-גיבוי: נטען *רק* אם Shaka נכשל (רשת/קודק לא נתמך).
       const startFallback = async () => {
-        if (guardRef.current?.encrypted) { setLoading(false); return; }   // [zv-guard] ראו startNative
         try {
           loadStyles([VENDOR_BASE + "video-js.min.css"]);
           await loadScripts([VENDOR_BASE + "video.min.js"]);
@@ -1735,11 +1717,6 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       // (למשל ספורט 5 סטארס) בלי לזרוק שגיאה בכלל: ה-manifest נטען "בהצלחה",
       // אבל אף פריים לא מגיע. אותה כתובת בדיוק מנוגנת מצוין ישירות בדפדפן.
       const startNative = async () => {
-        // [zv-guard] זרם מוצפן אינו מנוגן ע"י המפענח של המערכת: הפענוח קורה
-        // ב-response filter של Shaka בלבד. נפילה לנייטיב הייתה מגישה בייטים
-        // מוצפנים (מסך שחור), ונפילה לכתובת המקורית הייתה עוקפת את ההגנה
-        // כולה — כלומר הופכת את נגן-הגיבוי לחור שמבטל את כל השאר.
-        if (guardRef.current?.encrypted) return false;
         try {
           try { await playerRef.current?.shaka?.destroy(); } catch {}
           playerRef.current = {};
@@ -1809,7 +1786,7 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
         // ההמרה בשרת (/vt) מגישה playlist מסוג EVENT שגדל תוך כדי — ו-Shaka
         // מתייחס אליו כשידור חי ומתחיל מ"הקצה": מאמצע הסרט, בלי אפשרות
         // לחזור אחורה, וכל כניסה מחדש מתחילה עוד יותר רחוק.
-        await shaka.load(playSrc, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
+        await shaka.load(src, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
         pickBest();
         if (!destroyed) {
           if (!isLive && startTime > 1) { try { videoEl.currentTime = startTime; } catch {} }
@@ -1817,38 +1794,12 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
           setLoading(false);
           setupMediaSession(videoEl, movie);
           postNative({ type: "video_playing", value: true });
-          if (guard) {
-            // החלון בשרת זוחל לפי שעון; דיווח המיקום הוא מה שמאפשר קפיצה
-            // אמיתית קדימה בלי להיחסם.
-            guard.startBeat(() => videoEl.currentTime);
-            videoEl.addEventListener("seeked", () => guard.seeked(videoEl.currentTime));
-          }
           armStall(async () => {
             if (await startNative()) armStall(() => { if (!destroyed) startFallback(); });
             else if (!destroyed) await startFallback();
           });
         }
-      } catch (e) {
-        // [zv-guard] אם הטעינה נכשלה דווקא על המסלול המוגן — מנסים פעם אחת
-        // את הכתובת המקורית. במצב monitor זה אומר שתקלה בהגנה מורידה את
-        // הצופה חזרה למסלול שעובד במקום להשאיר אותו מול מסך ריק; במצב
-        // enforce הנתיב הישיר חסום ממילא, ולכן זה פשוט נכשל שוב כמו שצריך.
-        if (!destroyed && guardRef.current) {
-          try { guardRef.current.close(); } catch {}
-          guardRef.current = null; guard = null;
-          try {
-            await shaka.load(src, isLive ? undefined : Math.max(0, startTime > 1 ? startTime : 0));
-            pickBest();
-            if (!destroyed) {
-              if (!isLive && startTime > 1) { try { videoEl.currentTime = startTime; } catch {} }
-              videoEl.play().catch(() => {});
-              setLoading(false);
-              setupMediaSession(videoEl, movie);
-              postNative({ type: "video_playing", value: true });
-            }
-            return;
-          } catch { /* גם בלי הגנה זה לא נטען — ממשיכים לנגני הגיבוי */ }
-        }
+      } catch {
         if (!destroyed) {
           const canNative = !!videoEl.canPlayType("application/vnd.apple.mpegurl");
           if (canNative && await startNative()) armStall(() => { if (!destroyed) startFallback(); });
@@ -1876,8 +1827,6 @@ function HlsPlayer({ src, movie, onClose, startTime = 0, onProgress, isLive = fa
       postNative({ type: "video_playing", value: false });
       playerRef.current?.shaka?.destroy();
       playerRef.current?.vjs?.dispose();
-      try { guardRef.current?.close(); } catch {}      // [zv-guard] משחרר סשן ומקביליות
-      guardRef.current = null;
       playerRef.current = null; videoElRef.current = null;
       setVideoReady(false);
     };
@@ -1934,18 +1883,18 @@ function IframePlayer({ src, movie, onClose }) {
         <button
           onClick={onClose}
           style={{
-            background: "none", border: "none", color: "#fff",
+            background: "rgba(18,19,23,0.8)", border: "1px solid rgba(255,255,255,0.13)", color: "#fff",
             borderRadius: "50%", width: 42, height: 42,
             display: "flex", alignItems: "center", justifyContent: "center",
             cursor: "pointer", WebkitTapHighlightColor: "transparent", outline: "none", flexShrink: 0,
           }}
         >
-          <X size={24} strokeWidth={2.5} />
+          <X size={21} strokeWidth={2.4} />
         </button>
         <div style={{ flex: 1, textAlign: "center" }}>
-          <div style={{ color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "Arial" }}>{movie.title}</div>
+          <div style={{ color: "#fff", fontSize: 15, fontWeight: 700 }}>{movie.title}</div>
           {movie.episode_number && (
-            <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, fontFamily: "Arial", marginTop: 2 }}>
+            <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginTop: 2 }}>
               פרק {movie.episode_number}{movie.episode_title ? ` - ${movie.episode_title}` : ""}
             </div>
           )}
@@ -1956,7 +1905,7 @@ function IframePlayer({ src, movie, onClose }) {
       {/* loading spinner */}
       {!loaded && (
         <div style={{ position: "absolute", inset: 0, zIndex: 10, background: "#000", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ width: 48, height: 48, border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #2f7dfb", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
+          <div style={{ width: 48, height: 48, border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #E01019", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
         </div>
       )}
 
@@ -2131,8 +2080,8 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
       <style>{spinStyle}</style>
       {liveNote && (
         <div role="status" style={{ position: "absolute", top: 18, left: "50%", transform: "translateX(-50%)", zIndex: 10001,
-          background: "rgba(20,20,28,.92)", color: "#fff", padding: "9px 16px", borderRadius: 999, fontSize: 14,
-          fontFamily: "system-ui, Arial", direction: "rtl", border: "1px solid rgba(255,255,255,.14)", whiteSpace: "nowrap" }}>
+          background: "rgba(18,19,23,.94)", color: "#fff", padding: "9px 16px", borderRadius: 999, fontSize: 14,
+          direction: "rtl", border: "1px solid rgba(255,255,255,.14)", whiteSpace: "nowrap" }}>
           {liveNote}
         </div>
       )}
@@ -2142,7 +2091,7 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
             <X size={22} />
           </button>
           <span style={{ fontSize: 40 }}>🎬</span>
-          <p style={{ color: "#888", fontSize: 15, fontFamily: "Arial" }}>אין קישור וידאו זמין</p>
+          <p style={{ color: "#888", fontSize: 15 }}>אין קישור וידאו זמין</p>
         </div>
       ) : isLive && isRawTsUrl(src) ? (
         <TsPlayer key={src} src={src} movie={movie} onClose={onClose} />
