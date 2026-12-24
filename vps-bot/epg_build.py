@@ -497,6 +497,8 @@ MAP.update({
 XMLTV_URLS = [
     "https://raw.githubusercontent.com/amitu20/il-epg/main/epg.xml.gz",
     "https://raw.githubusercontent.com/YoavR1/hot-family-epg/main/hot_family.xml",
+    # מתעדכן כמעט כל לילה, 2-6 ימים קדימה. יש בו ספורט 1-4, yes ו-HOT.
+    "https://raw.githubusercontent.com/Niroba21/israel-epg/HEAD/israel_epg.xml",
 ]
 
 XMLTV_ADD = {
@@ -525,6 +527,43 @@ for _slug, _xid in XMLTV_ADD.items():
     _cur = MAP.get(_slug)
     _chain = list(_cur) if isinstance(_cur, list) else ([_cur] if _cur else [])
     MAP[_slug] = _chain + [("x", _xid)]
+
+
+# ── [epg_niroba] המאגר Niroba21/israel-epg ─────────────────────────────────
+# נבדק ב-24/12/2026 מול הלוחות שלנו, לפי שעה *וגם* שם תוכנית: בערוצים
+# שיש להם אצלנו מקור אחר ההתאמה היא 77%-100%, ברובם 100%.
+XMLTV_MORE = {
+    # היו בלי לוח
+    "sport-1": "sport1.il", "sport-3": "sport3.il", "sport-4": "sport4.il",
+    "nick-jr": "nickjr.il", "yes-israeli": "yesisraeli.il",
+    "yes-movies-kids-fhd": "yesmovieskids.il",
+    "yes-movies-action": "yesmoviesaction.il",
+    "yes-movies-comedy-fhd": "yesmoviescomedy.il",
+    "yes-movies-drama-fhd": "yesmoviesdrama.il",
+    "yes-comedy": "yestvcomedy.il", "viva-premium": "hotvivapremium.il",
+    "natgeo-wild": "natgeowild.il", "NATIONALGEOGRAPHICWILD": "natgeowild.il",
+    "Hotril": "hotreal.il", "hot-real": "hotreal.il",
+    # גיבוי, וגם ימים קדימה (וואלה נותנת רק את היום)
+    "sport-2": "sport2.il", "Hotcinema": "hotcinema1.il",
+    "Hotcinema4": "hotcinema4.il", "HOT3": "hot3.il", "hot-zone": "hotzone.il",
+    "mako12": "channel12.il", "channel9": "channel9.il", "c14": "channel14.il",
+    "kan11": "channel11.il", "makan-33": "kan.il", "i24": "i24newshe.il",
+    "One1": "one.il", "One2": "one2.il", "eurosport-2": "eurosport2.il",
+    "discovery": "discovery.il", "history": "historychannel.il",
+    "natgeo": "natgeohd.il", "Disney": "disneychannel.il", "hop": "hop.il",
+    "lolly": "hotluli.il", "nickelodeon": "nickelodeon.il",
+    "e-channel": "eentertainment.il", "food-network-hd": "foodchannel.il",
+    "bait-plus": "yeshome.il", "yes-doco": "yesdoku.il",
+    "yes-drama": "yestvdrama.il", "yes-action": "yestvaction.il",
+    "Dramottorki": "hotturkishdrama1.il", "Torki2": "hotturkishdrama2.il",
+    "turkish-drama-3": "hotturkishdrama3.il",
+}
+# ויוה איסטנבול הציג את הלוח של ויוה טלנובלות (וואלה 208, 31 מתוך 31).
+# FreeTV "ויוה איסטנבול" תואם 67 מתוך 67 ללוח בשם הזה במאגר XMLTV נפרד.
+MAP["viva-istanbul"] = [("f", 3509588), ("x", "tm193"), ("x", "vivaplus.il")]
+for _slug, _xid in XMLTV_MORE.items():
+    _cur = MAP[_slug]
+    MAP[_slug] = (list(_cur) if isinstance(_cur, list) else [_cur]) + [("x", _xid)]
 
 
 def fetch_xmltv():
@@ -665,9 +704,26 @@ def merge_previous(doc):
         prev = (old.get("channels", {}).get(slug) or {}).get("programs") or []
         if not prev:
             continue
-        seen = {(p["start"], p["title"]) for p in ch["programs"]}
-        extra = [p for p in prev
-                 if p.get("end", 0) > cutoff and (p["start"], p["title"]) not in seen]
+        # רק מה שנכנס לחור. תוכנית ישנה שחופפת לחדשה היא אותה תוכנית בכותרת
+        # או בשעה שהשתנו, וצירוף שלה הציג את אותה שעה פעמיים. חפיפה של עד
+        # 5 דקות מותרת, ואז הסוף או ההתחלה נחתכים.
+        extra = []
+        for p in prev:
+            if p.get("end", 0) <= cutoff:
+                continue
+            hit = [q for q in ch["programs"]
+                   if p["start"] < q["end"] and p["end"] > q["start"]]
+            if any(min(p["end"], q["end"]) - max(p["start"], q["start"]) > 300
+                   or p["start"] == q["start"] for q in hit):
+                continue
+            p = dict(p)
+            for q in hit:
+                if q["start"] > p["start"]:
+                    p["end"] = min(p["end"], q["start"])
+                else:
+                    p["start"] = max(p["start"], q["end"])
+            if p["end"] > p["start"]:
+                extra.append(p)
         if extra:
             ch["programs"] = sorted(ch["programs"] + extra, key=lambda p: p["start"])
     return doc
