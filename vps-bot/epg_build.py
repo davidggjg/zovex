@@ -499,6 +499,8 @@ XMLTV_URLS = [
     "https://raw.githubusercontent.com/YoavR1/hot-family-epg/main/hot_family.xml",
     # מתעדכן כמעט כל לילה, 2-6 ימים קדימה. יש בו ספורט 1-4, yes ו-HOT.
     "https://raw.githubusercontent.com/Niroba21/israel-epg/HEAD/israel_epg.xml",
+    # HOT Cinema Family בלבד, ישר מהלוח של HOT.
+    "https://raw.githubusercontent.com/Toam111/Israel-EPG/HEAD/hot_epg.xml",
 ]
 
 XMLTV_ADD = {
@@ -566,6 +568,108 @@ for _slug, _xid in XMLTV_MORE.items():
     MAP[_slug] = (list(_cur) if isinstance(_cur, list) else [_cur]) + [("x", _xid)]
 
 
+# ── [epg_rubi] המאגר rubi122/epg-mirror ─────────────────────────────────────
+# כ-150 ערוצים ישראליים בעברית, מתעדכן כל יום. הקובץ עולמי (45MB דחוס, 330MB
+# פתוח), ולכן קוראים אותו בזרימה ושומרים רק את הערוצים שלנו, ומורידים שוב רק
+# כשהוא השתנה (ETag). המזהה הוא *שם הערוץ* ולא המספר, כי המספרים עלולים לזוז.
+# נבדק ב-24/12/2026: ספורט 6 44/44 שעות, HOT משפחה 30/30, ניק ג'וניור 268/268.
+RUBI_URL = "https://raw.githubusercontent.com/rubi122/epg-mirror/HEAD/il.xml.gz"
+RUBI_CACHE = DATA / "epg_rubi_cache.json"
+RUBI = {
+    "Sport6": "IL: Sport 6 HD", "wiz": "IL: Wiz",
+    "hotfrns": "IL: HOT Cinema Family HD",
+    "hot-family-backup": "IL: HOT Cinema Family HD",
+    # גיבוי למי שתלוי במאגר אחד
+    "sport-1": "IL: Sport 1 HD", "sport-2": "IL: Sport 2 HD",
+    "sport-3": "IL: Sport 3 HD", "sport-4": "IL: Sport 4 HD",
+    "nick-jr": "IL: Nick Jr HD", "yes-israeli": "IL: YES Israeli Cinema HD",
+    "yes-movies-kids-fhd": "IL: YES Movies Kids HD", "Hotril": "IL: HOT Real HD",
+    "Hotcinema": "IL: HOT Cinema 1 HD", "Hotcinema2": "IL: HOT Cinema 2 HD",
+    "Hotcinema3": "IL: HOT Cinema 3 HD", "Hotcinema4": "IL: HOT Cinema 4 HD",
+    "Disney": "IL: Disney Channel HD", "Channel16": "IL: Channel 16 HD",
+}
+for _slug in ("hotfrns", "hot-family-backup"):
+    MAP[_slug] = MAP[_slug] + [("x", "cinema-family-HOT")]
+for _slug, _name in RUBI.items():
+    _cur = MAP[_slug]
+    MAP[_slug] = (list(_cur) if isinstance(_cur, list) else [_cur]) + [("r", _name)]
+
+
+def fetch_rubi(want):
+    """מחזיר {שם ערוץ: [תוכניות]}. אם ההורדה נכשלת, מה ששמור מהפעם הקודמת."""
+    import gzip, html
+    want = set(want)
+    old = {}
+    try:
+        old = json.loads(RUBI_CACHE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    have = old.get("channels") or {}
+    head = {"User-Agent": UA}
+    if old.get("etag") and set(old.get("want") or []) == want:
+        head["If-None-Match"] = old["etag"]
+    chan = re.compile(r'<channel id="([^"]+)"')
+    name = re.compile(r"<display-name[^>]*>([^<]*)<")
+    prog = re.compile(r"<programme\b[^>]*>")
+    attr = re.compile(r'(channel|start|stop)="([^"]+)"')
+    text = re.compile(r"<(title|desc)\b[^>]*>(.*?)</\1>", re.S)
+    ids, out, cid, cur, buf = {}, {}, None, None, []
+    stamp = lambda v: int(datetime.strptime(v, "%Y%m%d%H%M%S %z").timestamp())
+    try:
+        req = urllib.request.Request(RUBI_URL, headers=head)
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            etag = resp.headers.get("ETag") or ""
+            for raw in gzip.GzipFile(fileobj=resp):
+                if cur is None and b"<programme" not in raw:
+                    if b"<channel " in raw or b"<display-name" in raw:
+                        ln = raw.decode("utf-8", "replace")
+                        m = chan.search(ln)
+                        if m:
+                            cid = m.group(1)
+                        for n in name.findall(ln):
+                            n = html.unescape(n).strip()
+                            if n in want:
+                                ids[cid] = n
+                    continue
+                ln = raw.decode("utf-8", "replace")
+                if cur is None:
+                    m = prog.search(ln)
+                    a = dict(attr.findall(m.group(0))) if m else {}
+                    if a.get("channel") not in ids:
+                        continue
+                    cur, buf = a, []
+                buf.append(ln)
+                if "</programme>" in ln:
+                    t = {k: html.unescape(v).strip() for k, v in text.findall("".join(buf))}
+                    try:
+                        if t.get("title"):
+                            out.setdefault(ids[cur["channel"]], []).append({
+                                "start": stamp(cur["start"]), "end": stamp(cur["stop"]),
+                                "title": t["title"], "desc": t.get("desc", "")})
+                    except Exception:
+                        pass
+                    cur = None
+    except urllib.error.HTTPError as e:
+        if e.code != 304:
+            print(f"  ⚠ rubi122 נכשל: {e}", file=sys.stderr)
+        return have
+    except Exception as e:
+        print(f"  ⚠ rubi122 נכשל: {e}", file=sys.stderr)
+        return have
+    if not out:
+        return have
+    for progs in out.values():
+        progs.sort(key=lambda x: x["start"])
+    try:
+        tmp = RUBI_CACHE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps({"etag": etag, "want": sorted(want), "channels": out},
+                                  ensure_ascii=False), encoding="utf-8")
+        tmp.replace(RUBI_CACHE)
+    except Exception as e:
+        print(f"  ⚠ שמירת {RUBI_CACHE.name} נכשלה: {e}", file=sys.stderr)
+    return out
+
+
 def fetch_xmltv():
     """מוריד את קבצי ה-XMLTV ומחזיר {channel_id: [תוכניות]}."""
     import gzip, xml.etree.ElementTree as ET
@@ -594,7 +698,7 @@ def fetch_xmltv():
     return out
 
 
-NAMES = {"w": "walla", "i": "isramedia", "y": "yes", "h": "hot", "f": "freetv", "x": "xmltv"}
+NAMES = {"w": "walla", "i": "isramedia", "y": "yes", "h": "hot", "f": "freetv", "x": "xmltv", "r": "xmltv"}
 
 def _fresh(progs):
     """יש כאן לוח שימושי? כלומר תוכנית אחת לפחות שעוד לא הסתיימה.
@@ -638,8 +742,9 @@ def build():
     ftv = fetch_freetv(w_ftv)
     w_x = ids("x")
     xm = fetch_xmltv() if w_x else {}
+    rubi = fetch_rubi(ids("r"))
     print(f"וואלה: {len(walla)} · yes: {len(yes)} · HOT: {len(hot)}/{len(w_hot)} · "
-          f"FreeTV: {len(ftv)}/{len(w_ftv)} · XMLTV: {len(w_x & set(xm))}/{len(w_x)} ערוצים",
+          f"FreeTV: {len(ftv)}/{len(w_ftv)} · XMLTV: {len(w_x & set(xm))}/{len(w_x)} · rubi122: {len(rubi)}/{len(ids('r'))} ערוצים",
           file=sys.stderr)
 
     channels, hits, empty, fell, filled = {}, {k: 0 for k in NAMES}, 0, 0, 0
@@ -656,6 +761,8 @@ def build():
             return ftv.get(cid, [])
         if src == "x":
             return xm.get(cid, [])
+        if src == "r":
+            return rubi.get(cid, [])
         if cid not in isra_cache:
             isra_cache[cid] = fetch_isra(cid)
         return isra_cache[cid]
