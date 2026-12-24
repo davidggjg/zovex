@@ -47,6 +47,9 @@ with os.fdopen(fd, "w") as f: json.dump({"token": t, "owner": int(os.environ["OW
 print("✓ הבוט: @" + me["username"])' || die "לא הותקן — שום דבר לא השתנה"
   chown --reference="$DATA" "$CFG"
 fi
+OLD=""; if [ -f $DIR/zv_search_bot.py ] && grep -q "fix_search_bot" $LIVE; then
+  cp -p $DIR/zv_search_bot.py $DIR/zv_search_bot.py.bak && OLD=1
+fi
 install -m 644 "$T/zv_search_bot.py" $DIR/zv_search_bot.py; chown --reference=$LIVE $DIR/zv_search_bot.py
 MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" || die "השרת לא עודכן"
 echo
@@ -56,12 +59,13 @@ if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
   systemctl restart $SVC || die "restart נכשל"
   if ! wait_up; then
     echo "⚠️ /ping לא ענה — משחזר"
-    MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" --revert
+    if [ -n "$OLD" ]; then cp -p $DIR/zv_search_bot.py.bak $DIR/zv_search_bot.py
+    else MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" --revert; fi
     systemctl restart $SVC; die "שוחזר לגרסה הקודמת"
   fi
   sleep 8
   journalctl -u $SVC --since "-3 min" --no-pager -o cat | grep -a "search_bot" | tail -3
-  echo "✅ השרת פעיל. שלח לבוט /start"
+  echo "✅ השרת פעיל. שלח לבוט /admin"
 else
   echo "✅ מוחל ומחכה להפעלה הבאה"
 fi

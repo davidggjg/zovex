@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-zv_search_bot — בוט חיפוש אישי. רק הבעלים (מזהה אחד) יכול להשתמש בו.
+zv_search_bot — בוט חיפוש אישי. הבעלים, ומי שהוא אישר בתפריט המנהל (/admin).
 
 כותבים לבוט שם של סדרה/סרט ←
   1. כל החשבונות המחוברים (pool, kind=user) סורקים את *כל* הקבוצות והערוצים
@@ -13,7 +13,11 @@ zv_search_bot — בוט חיפוש אישי. רק הבעלים (מזהה אחד
 גבולות: המתנה שטלגרם מבקש (FloodWait) מכובדת; קבוצה שחסמה העברות — מדלגים
 ומחפשים את אותו פרק במקום אחר. ההתקדמות נשמרת: אחרי restart ממשיכים מאותו פרק.
 
+כל משתמש הוא Session נפרד (תור, עצירה והתקדמות משלו), והכל נשלח רק אליו.
+החיפוש רץ אחד-אחד, וההעברות מתחלפות בין המשתמשים, כדי לא להעמיס על החשבונות.
+
 הגדרות (לא ב-git): DATA_DIR/search_bot.json  {"token": "...", "owner": 123}
+משתמשים:           DATA_DIR/search_bot_users.json
 """
 import asyncio
 import json
@@ -21,7 +25,7 @@ import os
 import re
 import time
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 
 VEXT = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".flv", ".webm", ".ts", ".m2ts", ".mts",
         ".mpg", ".mpeg", ".vob", ".3gp", ".ogv", ".divx", ".xvid", ".rm", ".rmvb", ".asf", ".f4v")
@@ -31,6 +35,14 @@ FWD_GAP = float(os.environ.get("SB_FWD_GAP", "12"))        # בין העברות
 SEND_GAP = float(os.environ.get("SB_SEND_GAP", "1.2"))     # בין הודעות של הבוט לבעלים
 BATCH = 10
 MAX_PER_CHAT = 3000
+READY_MAX = float(os.environ.get("SB_READY_MAX", "480"))   # כמה לחכות לחשבונות אחרי restart
+MAX_PENDING = 50                                           # בקשות אישור פתוחות
+GUEST_QUEUE = 3                                            # חיפושים בתור, למשתמש שאינו הבעלים
+PAGE = 8
+HELP = ("כתוב לי שם של סדרה או סרט ואני אחפש ואשלח לך לפי הסדר.\n\n"
+        "אפשר גם:\n• פאודה עונה 2\n• פאודה עונה 2 פרק 3-10\n• פאודה 720\n• שם מדובב\n"
+        "• פאודה / Fauda — שני שמות ביחד, כדי למצוא גם קבצים באנגלית\n\n"
+        "/stop — עוצר את מה שרץ עכשיו\n/status — מה הבוט עושה עכשיו")
 
 # ── זיהוי שם / עונה / פרק ────────────────────────────────────────────────────
 _ORD = {"ראשונה": 1, "שניה": 2, "שנייה": 2, "שלישית": 3, "רביעית": 4, "חמישית": 5, "שישית": 6,
@@ -360,72 +372,54 @@ def series_summary(covered):
     return "\n".join(out)
 
 
-# ── הבוט ─────────────────────────────────────────────────────────────────────
-class SearchBot:
-    def __init__(self, ns, cfg):
-        self.ns, self.log = ns, ns["log"]
-        self.token, self.owner = cfg["token"], int(cfg["owner"])
-        self.state_file = ns["DATA_DIR"] / "search_bot_state.json"
-        self.FloodWait = ns["FloodWait"]
-        self.parser = Parser(ns.get("clean_name"))
-        self.bot = None
-        self.uname = ""
-        self.chats, self.chats_t = {}, 0.0
-        self.wait = {}                                  # uid קובץ → Future
-        self.cool = {}                                  # חשבון → עד מתי להמתין
-        self.last_fwd = {}
+def ago(t):
+    m = int((time.time() - (t or 0)) // 60)
+    return "עכשיו" if m < 2 else f"לפני {m} דק׳" if m < 90 else f"לפני {m // 60} שעות" if m < 2880 else f"לפני {m // 1440} ימים"
+
+
+# ── משתמש אחד ────────────────────────────────────────────────────────────────
+class Session:
+    """מה ששייך למשתמש אחד. כל השאר (חשבונות, קבוצות, הבוט) משותף ונלקח מ-core."""
+
+    def __init__(self, core, uid, job=None):
+        self.core, self.uid, self.job = core, int(uid), job
         self.queue = asyncio.Queue()
-        self.stop = False
-        self.busy = ""
-        self.picks = {}
-        self.job = None
-        self.task = None
+        self.stop, self.busy, self.picks, self.task = False, "", {}, None
 
-    # · חשבונות וקבוצות
-    def accounts(self):
-        return [b for b in self.ns["_stream_bots"] if b.get("kind") == "user"]
+    def __getattr__(self, k):                           # רק למה שלא מוגדר כאן
+        if k == "core":
+            raise AttributeError(k)
+        return getattr(self.core, k)
 
-    async def _uid(self, b):
-        if not b.get("uid"):
-            try:
-                b["uid"] = int((await b["client"].get_me()).id)
-            except Exception:
-                return 0
-        return int(b["uid"])
-
-    async def load_chats(self, say=None):
-        names = {b["name"] for b in self.accounts()}
-        have = {n for c in self.chats.values() for n in c["accts"]}
-        if self.chats and time.time() - self.chats_t < CHATS_TTL and names <= have:
-            return
-        if say:
-            await say("📋 טוען את רשימת הקבוצות של כל החשבונות…")
-        out = {}
-
-        async def one(b):
-            for arch in (False, True):
-                try:
-                    async for d in b["client"].get_dialogs(from_archive=arch):
-                        c = d.chat
-                        if not c or int(c.id) >= 0:
-                            continue                    # צ'אטים פרטיים לא נסרקים
-                        e = out.setdefault(int(c.id), {
-                            "title": str(c.title or c.id), "accts": [],
-                            "prot": bool(getattr(c, "has_protected_content", False)),
-                            "basic": int(c.id) > -1000000000000})
-                        if b["name"] not in e["accts"]:
-                            e["accts"].append(b["name"])
-                except Exception as ex:
-                    self.log.warning("search_bot: קבוצות של %s (ארכיון=%s): %s", b["name"], arch, ex)
-        await asyncio.gather(*(one(b) for b in self.accounts()))
-        self.chats, self.chats_t = out, time.time()
+    @property
+    def is_owner(self):
+        return self.uid == self.core.owner
 
     # · סריקה
     async def scan(self, q, say):
+        """חיפוש אחד בכל פעם, גם כשכמה משתמשים כותבים ביחד."""
+        got = asyncio.ensure_future(self.scan_lock.acquire())
+        try:
+            while not got.done():
+                await asyncio.wait([got], timeout=3)
+                if self.stop and not got.done():
+                    return [], 0, 0
+                if not got.done():
+                    await say("⏳ רץ עכשיו חיפוש אחר. החיפוש שלך הבא בתור.", stop=True)
+            return await self._scan(q, say)
+        finally:
+            if got.done() and not got.cancelled():
+                self.scan_lock.release()
+            else:
+                got.cancel()
+
+    async def _scan(self, q, say):
         await self.load_chats(say)
         accts = {b["name"]: b for b in self.accounts()}
         todo = {}
         for cid, c in self.chats.items():
+            if c["basic"] and not self.is_owner:
+                continue                                # קבוצות פרטיות קטנות (משפחה, חברים) — רק לבעלים
             todo[cid] = [n for n in c["accts"] if n in accts]
         todo = {k: v for k, v in todo.items() if v}
         total, done, failed, hits = len(todo), [0], [], {}
@@ -497,14 +491,10 @@ class SearchBot:
     async def send(self, text, kb=None):
         for _ in range(4):
             try:
-                return await self.bot.send_message(self.owner, text, reply_markup=kb)
+                return await self.bot.send_message(self.uid, text, reply_markup=kb)
             except self.FloodWait as ex:
                 await asyncio.sleep(int(ex.value) + 1)
         return None
-
-    def _kb(self, rows):
-        K, B = self.ns["InlineKeyboardMarkup"], self.ns["InlineKeyboardButton"]
-        return K([[B(t, callback_data=d) for t, d in r] for r in rows])
 
     def sayer(self):
         st = {"m": None, "t": 0.0, "x": ""}
@@ -526,14 +516,6 @@ class SearchBot:
         return say
 
     # · שליחה
-    def save(self):
-        try:
-            tmp = self.state_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"job": self.job}, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.state_file)
-        except Exception as ex:
-            self.log.warning("search_bot: שמירה נכשלה: %s", ex)
-
     def _pick_acct(self, cand):
         c = self.chats.get(cand["chat"])
         if not c:
@@ -544,11 +526,15 @@ class SearchBot:
         if not ns:
             return None, 0
         n = min(ns, key=lambda x: (self.cool.get(x, 0) > now, self.cool.get(x, 0) if self.cool.get(x, 0) > now else 0,
-                                   int(by[x].get("uid") or 0) == self.owner, self.last_fwd.get(x, 0)))
+                                   int(by[x].get("uid") or 0) == self.uid, self.last_fwd.get(x, 0)))
         return by[n], max(0, self.cool.get(n, 0) - now)
 
     async def _relay(self, b, chat, cands):
-        """חשבון מעביר לבוט. מחזיר {uid: הודעה בבוט / True אם כבר הגיע לבעלים}."""
+        """חשבון מעביר לבוט. מחזיר {uid: הודעה בבוט / True אם כבר הגיע למשתמש}."""
+        async with self.relay_lock[b["name"]]:          # כל חשבון מעביר למשתמש אחד בכל רגע
+            return await self._relay1(b, chat, cands)
+
+    async def _relay1(self, b, chat, cands):
         F, T = self.ns["functions"], self.ns["raw_types"]
         cl, me = b["client"], await self._uid(b)
         gap = self.last_fwd.get(b["name"], 0) + FWD_GAP - time.time()
@@ -556,7 +542,7 @@ class SearchBot:
             await asyncio.sleep(gap)
         self.last_fwd[b["name"]] = time.time()
         rids = [cl.rnd_id() for _ in cands]
-        direct = me == self.owner                       # החשבון של הבעלים: ההעברה עצמה כבר אצלו
+        direct = me == self.uid                         # החשבון של המשתמש עצמו: ההעברה כבר אצלו
         loop = asyncio.get_running_loop()
         if not direct:
             for c in cands:
@@ -587,7 +573,7 @@ class SearchBot:
         kw = {} if cap.strip() else {"caption": label}  # התיאור המקורי נשאר; אם אין — שם+עונה+פרק
         for _ in range(6):
             try:
-                await m.copy(self.owner, **kw)
+                await m.copy(self.uid, **kw)
                 break
             except self.FloodWait as ex:
                 await asyncio.sleep(int(ex.value) + 1)
@@ -655,7 +641,7 @@ class SearchBot:
                     for x in batch:
                         x["c"].pop(0)
                 continue
-            for x in batch:                             # הבוט שולח לבעלים, אחד-אחד, לפי הסדר
+            for x in batch:                             # הבוט שולח למשתמש, אחד-אחד, לפי הסדר
                 if self.stop:
                     break
                 m = got.get(x["c"][0]["uid"])
@@ -666,7 +652,9 @@ class SearchBot:
                     try:
                         await self._deliver(m, x["label"])
                     except Exception as ex:
-                        self.log.warning("search_bot: שליחה לבעלים: %s", ex)
+                        self.log.warning("search_bot: שליחה ל-%s: %s", self.uid, ex)
+                        if re.search(r"BLOCKED|DEACTIVATED|PEER_ID_INVALID", str(ex), re.I):
+                            raise                       # המשתמש חסם את הבוט — אין טעם להמשיך
                         x["c"].pop(0)
                         break
                     await asyncio.sleep(SEND_GAP)
@@ -713,10 +701,15 @@ class SearchBot:
         if len(q["title"]) < 2:
             await self.send("כתוב שם של סדרה או סרט (לפחות 2 אותיות).")
             return
+        say = self.sayer()
+        await say(f"🔎 קיבלתי: «{q['raw']}». מתחיל…", stop=True)
+        off = await self.ready(say, lambda: self.stop)
+        if self.stop:
+            await say("⏹ החיפוש נעצר", final=True)
+            return
         if not self.accounts():
             await self.send("אין כרגע חשבונות מחוברים. נסה שוב בעוד דקה.")
             return
-        say = self.sayer()
         hits, total, missed = await self.scan(q, say)
         if self.stop:
             await say("⏹ החיפוש נעצר", final=True)
@@ -724,6 +717,8 @@ class SearchBot:
         ser, mov, near = organize(hits, q)
         await say(f"🔎 «{q['raw']}» — סרקתי {total - missed} מתוך {total} קבוצות", final=True)
         foot = f"\n\n⚠️ {missed} קבוצות לא נסרקו (הגבלה של טלגרם או אין גישה)" if missed else ""
+        if off:
+            foot += f"\n\n⚠️ {off} חשבונות לא מחוברים כרגע, אז לא חיפשתי בקבוצות שרק הם רואים"
         if q["season"] is not None or q["ep"]:
             mov = []
         opts = []
@@ -757,37 +752,15 @@ class SearchBot:
         self.picks = {sid: [f for _, f in opts]}
         await self.send(head, self._kb([[(t, f"p:{sid}:{i}")] for i, (t, _) in enumerate(opts)]))
 
-    # · אירועים
-    async def on_message(self, client, m):
-        uid = int(getattr(getattr(m, "from_user", None), "id", 0) or 0)
-        md = media_of(m)
-        if md is not None:
-            f = self.wait.get((uid, str(getattr(md, "file_unique_id", "") or "")))
-            if f is not None and not f.done():
-                f.set_result(m)
+    # · התור
+    async def ask(self, text):
+        if self.queue.qsize() >= GUEST_QUEUE and not self.is_owner:
+            await self.send("יש לך כבר כמה חיפושים בתור. חכה שיסתיימו, או שלח /stop.")
             return
-        if uid != self.owner:
-            return                                      # זר — הבוט לא עונה בכלל
-        text = str(getattr(m, "text", "") or "").strip()
-        if not text:
-            return
-        if text.startswith("/start") or text == "/help":
-            await self.send("כתוב לי שם של סדרה או סרט ואני אחפש בכל הקבוצות של כל החשבונות.\n\n"
-                            "אפשר גם:\n• פאודה עונה 2\n• פאודה עונה 2 פרק 3-10\n• פאודה 720\n• שם מדובב\n• פאודה / Fauda — שני שמות ביחד, כדי למצוא גם קבצים באנגלית\n\n"
-                            "/stop — עוצר את מה שרץ עכשיו\n/groups — כמה קבוצות אני רואה")
-        elif text == "/stop":
-            await self.do_stop()
-        elif text == "/groups":
-            self.chats_t = 0
-            await self.load_chats()
-            per = Counter(n for c in self.chats.values() for n in c["accts"])
-            who = {b["name"]: b.get("who") or b["name"] for b in self.accounts()}
-            await self.send(f"אני רואה {len(self.chats)} קבוצות וערוצים:\n"
-                            + "\n".join(f"• {who[n]}: {per.get(n, 0)}" for n in who))
-        else:
-            if self.busy:
-                await self.send(f"⏳ עדיין עובד על: {self.busy}\n«{text}» נכנס לתור.")
-            self.queue.put_nowait(("q", text))
+        self.core.touch(self.uid)
+        if self.busy:
+            await self.send(f"⏳ עדיין עובד על: {self.busy}\n«{text}» נכנס לתור.")
+        self.queue.put_nowait(("q", text))
 
     async def do_stop(self):
         while not self.queue.empty():
@@ -798,38 +771,28 @@ class SearchBot:
         else:
             await self.send("לא רץ כלום כרגע.")
 
-    async def on_button(self, client, cq):
-        if int(getattr(cq.from_user, "id", 0) or 0) != self.owner:
-            return
-        try:
-            await cq.answer()
-        except Exception:
-            pass
-        d = str(cq.data or "")
-        if d == "stop":
-            await self.do_stop()
-        elif d.startswith("p:"):
-            _, sid, i = d.split(":")
-            fs = self.picks.get(sid)
-            if fs and int(i) < len(fs):
-                self.queue.put_nowait(("f", fs[int(i)]))
-            else:
-                await self.send("הבחירה הזו כבר ישנה. כתוב את השם שוב.")
+    async def pick(self, d):
+        _, sid, i = d.split(":")
+        fs = self.picks.get(sid)
+        if fs and int(i) < len(fs):
+            self.queue.put_nowait(("f", fs[int(i)]))
+        else:
+            await self.send("הבחירה הזו כבר ישנה. כתוב את השם שוב.")
 
     async def loop(self):
-        for _ in range(60):                             # החשבונות עולים אחד-אחד אחרי restart
-            if self.accounts():
-                break
-            await asyncio.sleep(5)
         if self.job:
-            await asyncio.sleep(60)
             self.busy = self.job["name"]
-            await self.send(f"🔄 השרת הופעל מחדש. ממשיך את {self.busy} מאיפה שעצרתי ({self.job['pos']}/{len(self.job['items'])}).")
-            await self._guard(self.run_job())
+            await self._guard(self._resume())
         while True:
             kind, x = await self.queue.get()
             self.busy = x if kind == "q" else "הבחירה שלך"
             await self._guard(self.handle_query(x) if kind == "q" else x())
+
+    async def _resume(self):
+        await self.send(f"🔄 השרת הופעל מחדש. ממשיך את {self.busy} מאיפה שעצרתי "
+                        f"({self.job['pos']}/{len(self.job['items'])}).")
+        await self.ready(self.sayer(), lambda: self.stop)
+        await self.run_job()
 
     async def _guard(self, co):
         try:
@@ -841,33 +804,457 @@ class SearchBot:
             self.job = None
             self.save()
             try:
-                await self.send(f"❌ משהו השתבש: {type(ex).__name__}: {str(ex)[:200]}")
+                await self.send(f"❌ משהו השתבש: {type(ex).__name__}: {str(ex)[:200]}" if self.is_owner
+                                else "❌ משהו השתבש. נסה שוב בעוד כמה דקות.")
             except Exception:
                 pass
         finally:
             self.stop, self.busy = False, ""
 
-    async def start(self):
+
+# ── הבוט ─────────────────────────────────────────────────────────────────────
+class SearchBot:
+    def __init__(self, ns, cfg):
+        self.ns, self.log = ns, ns["log"]
+        self.token, self.owner = cfg["token"], int(cfg["owner"])
+        self.state_file = ns["DATA_DIR"] / "search_bot_state.json"
+        self.users_file = ns["DATA_DIR"] / "search_bot_users.json"
+        self.FloodWait = ns["FloodWait"]
+        self.parser = Parser(ns.get("clean_name"))
+        self.bot = None
+        self.uname = ""
+        self.t0 = time.time()
+        self.chats, self.chats_t, self.chats_of = {}, 0.0, set()
+        self.wait = {}                                  # (חשבון, uid קובץ) → Future
+        self.cool = {}                                  # חשבון → עד מתי להמתין
+        self.last_fwd = {}
+        self.scan_lock, self.load_lock = asyncio.Lock(), asyncio.Lock()
+        self.relay_lock = defaultdict(asyncio.Lock)
+        self.sessions = {}
+        self.adding = False                             # המנהל לחץ "הוסף משתמש"
+        self.users, self.open = {}, True
+        self.load_users()
+
+    # · קבצים
+    def _write(self, path, data):
         try:
-            self.job = json.loads(self.state_file.read_text(encoding="utf-8")).get("job")
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except Exception as ex:
+            self.log.warning("search_bot: שמירה נכשלה: %s", ex)
+
+    def save(self):
+        self._write(self.state_file, {"jobs": {str(u): x.job for u, x in self.sessions.items() if x.job}})
+
+    def load_jobs(self):
+        try:
+            d = json.loads(self.state_file.read_text(encoding="utf-8"))
         except Exception:
-            self.job = None
+            return {}
+        jobs = {int(k): v for k, v in (d.get("jobs") or {}).items() if v}
+        if d.get("job"):                                # הפורמט של הגרסה הקודמת (בעלים בלבד)
+            jobs.setdefault(self.owner, d["job"])
+        return jobs
+
+    def load_users(self):
+        try:
+            d = json.loads(self.users_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except Exception as ex:                         # קובץ פגום: אף אחד לא נכנס, ולא דורסים אותו
+            self.log.warning("search_bot: %s לא נקרא: %s", self.users_file.name, ex)
+            try:
+                os.replace(self.users_file, self.users_file.with_suffix(".bad"))
+            except OSError:
+                pass
+            return
+        self.users = {int(k): v for k, v in (d.get("users") or {}).items()}
+        self.open = bool(d.get("open", True))
+
+    def save_users(self):
+        self._write(self.users_file, {"open": self.open, "users": {str(k): v for k, v in self.users.items()}})
+
+    # · הרשאות
+    def allowed(self, uid):
+        return uid == self.owner or (self.users.get(uid) or {}).get("st") == "ok"
+
+    def by(self, st):
+        return sorted((u for u, v in self.users.items() if v.get("st") == st),
+                      key=lambda u: -(self.users[u].get("t") or 0))
+
+    def label(self, uid):
+        v = self.users.get(uid) or {}
+        return (v.get("name") or v.get("un") or str(uid))[:40]
+
+    def touch(self, uid):
+        v = self.users.get(uid)
+        if v:
+            v["n"], v["last"] = int(v.get("n") or 0) + 1, int(time.time())
+            self.save_users()
+
+    def session(self, uid, job=None):
+        x = self.sessions.get(uid)
+        if x is None:
+            x = self.sessions[uid] = Session(self, uid, job)
+            x.task = asyncio.create_task(x.loop())
+        return x
+
+    def drop(self, uid):
+        """הרשאה בוטלה: עוצרים מיד גם מה שכבר רץ."""
+        x = self.sessions.pop(uid, None)
+        if x and x.task:
+            x.task.cancel()
+        self.save()
+
+    def _kb(self, rows):
+        K, B = self.ns["InlineKeyboardMarkup"], self.ns["InlineKeyboardButton"]
+        return K([[B(t, callback_data=d) for t, d in r] for r in rows])
+
+    async def tell(self, uid, text, kb=None):
+        """הודעה שאסור לה להפיל כלום. מחזיר אם הגיעה."""
+        for _ in range(3):
+            try:
+                await self.bot.send_message(uid, text, reply_markup=kb)
+                return True
+            except self.FloodWait as ex:
+                await asyncio.sleep(int(ex.value) + 1)
+            except Exception as ex:
+                self.log.info("search_bot: הודעה ל-%s לא נשלחה: %s", uid, ex)
+                return False
+        return False
+
+    async def stranger(self, u):
+        """מי שלא אושר: בקשה אחת למנהל, ומכאן שקט."""
+        uid = int(u.id)
+        v = self.users.get(uid)
+        if v and v.get("st") == "no":
+            return
+        if v and v.get("st") == "wait":
+            if time.time() - (v.get("told") or 0) > 3600:
+                v["told"] = int(time.time())
+                await self.tell(uid, "⏳ הבקשה שלך עדיין מחכה לאישור המנהל.")
+            return
+        if not self.open or len(self.by("wait")) >= MAX_PENDING:
+            return
+        name = " ".join(x for x in (getattr(u, "first_name", ""), getattr(u, "last_name", "")) if x)
+        name = re.sub(r"\s+", " ", _BIDI.sub("", name)).strip()[:60]
+        now = int(time.time())
+        self.users[uid] = {"st": "wait", "name": name, "un": getattr(u, "username", None) or "", "t": now, "told": now}
+        self.save_users()
+        await self.tell(uid, "הבוט הזה פרטי. שלחתי בקשה למנהל, ואודיע לך כשתאושר.")
+        await self.tell(self.owner, "🔔 בקשה חדשה להשתמש בבוט\n\n" + self.card(uid),
+                        self._kb([[("✅ אשר", f"a:ok:{uid}"), ("🚫 חסום", f"a:no:{uid}")]]))
+
+    # · תפריט מנהל
+    ST = {"ok": "✅ מאושר", "wait": "⏳ ממתין לאישור", "no": "🚫 חסום"}
+
+    def card(self, uid):
+        v = self.users.get(uid) or {}
+        out = [f"שם: {v.get('name') or '—'}"]
+        if v.get("un"):
+            out.append(f"משתמש: @{v['un']}")
+        out += [f"מזהה: {uid}", f"מצב: {self.ST.get(v.get('st'), 'לא ברשימה')}"]
+        if v.get("n"):
+            out.append(f"חיפושים: {v['n']} · אחרון: {ago(v.get('last'))}")
+        return "\n".join(out)
+
+    def screen(self, d):
+        """מחזיר (טקסט, כפתורים) למסך. d הוא מה שאחרי 'a:'."""
+        p = d.split(":")
+        if p[0] == "list":
+            st, pg = p[1], int(p[2])
+            us = self.by(st)
+            pg = max(0, min(pg, (len(us) - 1) // PAGE))
+            rows = [[(f"👤 {self.label(u)}", f"a:u:{u}")] for u in us[pg * PAGE:(pg + 1) * PAGE]]
+            nav = ([("▶️ הקודמים", f"a:list:{st}:{pg - 1}")] if pg else []) + \
+                  ([("הבאים ◀️", f"a:list:{st}:{pg + 1}")] if (pg + 1) * PAGE < len(us) else [])
+            head = {"ok": "👥 משתמשים מאושרים", "wait": "⏳ ממתינים לאישור", "no": "🚫 חסומים"}[st]
+            return f"{head} ({len(us)})" + ("" if us else "\n\nאין כאן אף אחד."), \
+                rows + ([nav] if nav else []) + [[("↩️ חזרה", "a:home")]]
+        if p[0] == "u":
+            uid = int(p[1])
+            st = (self.users.get(uid) or {}).get("st")
+            rows = []
+            if st != "ok":
+                rows.append([("✅ אשר", f"a:ok:{uid}")])
+            if st:
+                rows.append([("🗑 הסר מהרשימה", f"a:del:{uid}")])
+            if st != "no":
+                rows.append([("🚫 חסום", f"a:no:{uid}")])
+            return "👤 משתמש\n\n" + self.card(uid), rows + [[("↩️ חזרה", f"a:list:{st}:0" if st else "a:home")]]
+        if p[0] == "add":
+            return ("➕ הוספת משתמש\n\nשלח לי עכשיו את המזהה שלו (מספר) או את ה-@שם שלו.\n"
+                    "אם אין לך — בקש ממנו לשלוח /start לבוט, ותקבל בקשה לאישור."), [[("✖️ ביטול", "a:home")]]
+        if p[0] == "status":
+            return self.status(), [[("🔄 רענן", "a:status")], [("↩️ חזרה", "a:home")]]
+        n = {k: len(self.by(k)) for k in self.ST}
+        return (f"👑 תפריט מנהל\n\nמאושרים: {n['ok']} · ממתינים: {n['wait']} · חסומים: {n['no']}\n"
+                + ("🔓 אנשים חדשים יכולים לבקש אישור" if self.open else "🔒 סגור לבקשות חדשות")), [
+            [(f"⏳ ממתינים לאישור ({n['wait']})", "a:list:wait:0")],
+            [(f"👥 מאושרים ({n['ok']})", "a:list:ok:0"), (f"🚫 חסומים ({n['no']})", "a:list:no:0")],
+            [("➕ הוסף משתמש", "a:add")],
+            [("🔒 סגור בקשות חדשות" if self.open else "🔓 פתח בקשות חדשות", "a:open")],
+            [("📊 מצב הבוט", "a:status")]]
+
+    async def admin(self, d, msg):
+        p, note = d.split(":"), ""
+        self.adding = p[0] == "add"
+        if p[0] == "open":
+            self.open = not self.open
+            self.save_users()
+            d = "home"
+        elif p[0] in ("ok", "no", "del"):
+            uid = int(p[1])
+            if uid == self.owner:
+                return
+            note = await self.set_user(uid, p[0])
+            d = f"u:{uid}" if uid in self.users else "home"
+        text, rows = self.screen(d)
+        text += note
+        try:
+            await msg.edit_text(text, reply_markup=self._kb(rows))
+        except self.FloodWait as ex:
+            self.log.info("search_bot: תפריט, FloodWait %s", ex.value)
+        except Exception as ex:
+            if "NOT_MODIFIED" not in str(ex):
+                await self.tell(self.owner, text, self._kb(rows))
+
+    async def set_user(self, uid, st):
+        v = self.users.get(uid) or {"name": "", "un": ""}
+        was = v.get("st")
+        if st == "del":
+            self.users.pop(uid, None)
+        else:
+            self.users[uid] = {**v, "st": st, "t": int(time.time())}
+        self.save_users()
+        if st != "ok":
+            self.drop(uid)
+            return ""
+        if was != "ok" and not await self.tell(uid, "✅ המנהל אישר אותך.\n\n" + HELP):
+            return "\n\n⚠️ לא הצלחתי לשלוח לו הודעה. שיפתח את הבוט וילחץ /start — הוא כבר מאושר."
+        return ""
+
+    async def add_text(self, text):
+        self.adding = False
+        back = self._kb([[("➕ נסה שוב", "a:add"), ("↩️ תפריט", "a:home")]])
+        uid, name, un = 0, "", ""
+        if re.fullmatch(r"\d{5,15}", text):
+            uid = int(text)
+        elif re.fullmatch(r"(?:https?://t\.me/|@)[A-Za-z]\w{3,31}", text):
+            un = re.split(r"[/@]", text)[-1]
+        else:
+            await self.tell(self.owner, "זה לא מזהה ולא @שם. לא הוספתי אף אחד.", back)
+            return
+        try:
+            u = await self.bot.get_users(uid or un)
+            if getattr(u, "is_bot", False):
+                await self.tell(self.owner, "זה בוט, לא משתמש. לא הוספתי.", back)
+                return
+            uid, un = int(u.id), getattr(u, "username", None) or ""
+            name = " ".join(x for x in (getattr(u, "first_name", ""), getattr(u, "last_name", "")) if x)[:60]
+        except Exception as ex:
+            self.log.info("search_bot: get_users %s: %s", text, ex)
+            if not uid:
+                await self.tell(self.owner, "לא מצאתי משתמש כזה בטלגרם. נסה עם המזהה (מספר).", back)
+                return
+        if uid == self.owner:
+            await self.tell(self.owner, "זה אתה 🙂 אתה כבר המנהל.", back)
+            return
+        v = self.users.setdefault(uid, {"name": "", "un": ""})
+        v["name"], v["un"] = name or v.get("name", ""), un or v.get("un", "")
+        note = await self.set_user(uid, "ok")
+        text, rows = self.screen(f"u:{uid}")
+        await self.tell(self.owner, text + note, self._kb(rows))
+
+    def expected(self):
+        """כמה חשבונות משתמש אמורים להיות מחוברים."""
+        try:
+            f = self.ns["STREAM_BOTS_FILE"]
+            return sum(1 for t in f.read_text().splitlines() if t.strip() and not self.ns["_is_bot_token"](t))
+        except Exception:
+            return 0
+
+    def status(self):
+        n, exp = len(self.accounts()), self.expected()
+        out = ["📊 הבוט פועל", "", f"חשבונות מחוברים: {n} מתוך {max(n, exp)}"]
+        if n < exp and time.time() - self.t0 < READY_MAX:
+            out.append("השרת עלה לא מזמן, השאר עדיין מתחברים.")
+        out.append(f"קבוצות וערוצים: {len(self.chats)}" if self.chats else "רשימת הקבוצות תיטען בחיפוש הראשון")
+        run = [x for x in self.sessions.values() if x.busy]
+        out += ["", "רץ עכשיו:" if run else "כרגע לא רץ כלום."]
+        for x in run:
+            pos = f" ({x.job['pos']}/{len(x.job['items'])})" if x.job else ""
+            out.append(f"• {'אתה' if x.is_owner else self.label(x.uid)}: {x.busy[:60]}{pos}")
+        return "\n".join(out)
+
+    # · חשבונות וקבוצות
+    def accounts(self):
+        return [b for b in self.ns["_stream_bots"] if b.get("kind") == "user"]
+
+    async def _uid(self, b):
+        if not b.get("uid"):
+            try:
+                b["uid"] = int((await b["client"].get_me()).id)
+            except Exception:
+                return 0
+        return int(b["uid"])
+
+    async def ready(self, say, stopped):
+        """אחרי restart החשבונות עולים אחד-אחד. מחכים לכולם ואומרים את זה.
+        מחזיר כמה חשבונות חסרים."""
+        while True:
+            n, exp = len(self.accounts()), self.expected()
+            if n >= exp or stopped() or time.time() - self.t0 > READY_MAX:
+                return max(0, exp - n)
+            await say(f"⏳ השרת עלה לא מזמן והחשבונות עדיין מתחברים: {n} מתוך {exp}.\nאתחיל לבד כשכולם יהיו מחוברים.", stop=True)
+            await asyncio.sleep(3)
+
+    async def load_chats(self, say=None):
+        async with self.load_lock:
+            names = {b["name"] for b in self.accounts()}
+            if self.chats and time.time() - self.chats_t < CHATS_TTL and names <= self.chats_of:
+                return
+            out = {}
+
+            async def one(b):
+                for arch in (False, True):
+                    for _ in range(3):
+                        try:
+                            async for d in b["client"].get_dialogs(from_archive=arch):
+                                c = d.chat
+                                if not c or int(c.id) >= 0:
+                                    continue            # צ'אטים פרטיים לא נסרקים
+                                e = out.setdefault(int(c.id), {
+                                    "title": str(c.title or c.id), "accts": [],
+                                    "prot": bool(getattr(c, "has_protected_content", False)),
+                                    "basic": int(c.id) > -1000000000000})
+                                if b["name"] not in e["accts"]:
+                                    e["accts"].append(b["name"])
+                            break
+                        except self.FloodWait as ex:
+                            v = int(getattr(ex, "value", 60) or 60) + 1
+                            self.log.info("search_bot: קבוצות של %s — המתנה %ds", b["name"], v)
+                            if v > 180:
+                                break
+                            await asyncio.sleep(v)
+                        except Exception as ex:
+                            self.log.warning("search_bot: קבוצות של %s (ארכיון=%s): %s", b["name"], arch, ex)
+                            break
+            job = asyncio.gather(*(one(b) for b in self.accounts()))
+            try:
+                while not job.done():
+                    await asyncio.wait([job], timeout=4)
+                    if say and not job.done():
+                        await say(f"📋 טוען את רשימת הקבוצות של כל החשבונות… {len(out)} עד עכשיו", stop=True)
+            finally:
+                job.cancel()
+            self.chats, self.chats_t, self.chats_of = out, time.time(), names
+
+    # · אירועים
+    async def on_message(self, client, m):
+        u = getattr(m, "from_user", None)
+        uid = int(getattr(u, "id", 0) or 0)
+        md = media_of(m)
+        if md is not None:
+            f = self.wait.get((uid, str(getattr(md, "file_unique_id", "") or "")))
+            if f is not None and not f.done():
+                f.set_result(m)
+            return
+        text = str(getattr(m, "text", "") or "").strip()
+        if not uid or not text:
+            return
+        if not self.allowed(uid):
+            if not getattr(u, "is_bot", False):
+                await self.stranger(u)
+            return
+        own = uid == self.owner
+        cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+        if own and self.adding and not cmd:
+            await self.add_text(text)
+            return
+        if own:
+            self.adding = False
+        if cmd in ("/start", "/help"):
+            await self.tell(uid, HELP + ("\n/groups — כמה קבוצות אני רואה\n/admin — תפריט מנהל" if own else ""),
+                            self._kb([[("👑 תפריט מנהל", "a:home")]]) if own else None)
+        elif cmd == "/admin" and own:
+            text, rows = self.screen("home")
+            await self.tell(uid, text, self._kb(rows))
+        elif cmd == "/status":
+            x = self.sessions.get(uid)
+            await self.tell(uid, self.status() if own else
+                            f"הבוט פועל. עובד עכשיו על: {x.busy}" if x and x.busy else "הבוט פועל. כתוב שם של סדרה או סרט.")
+        elif cmd == "/stop":
+            await self.session(uid).do_stop()
+        elif cmd == "/groups" and own:
+            await self.tell(uid, "רגע, סופר את הקבוצות…")
+            self.chats_t = 0
+            await self.load_chats()
+            per = Counter(n for c in self.chats.values() for n in c["accts"])
+            who = {b["name"]: b.get("who") or b["name"] for b in self.accounts()}
+            await self.tell(uid, f"אני רואה {len(self.chats)} קבוצות וערוצים:\n"
+                            + "\n".join(f"• {who[n]}: {per.get(n, 0)}" for n in who))
+        elif cmd:
+            await self.tell(uid, "אין פקודה כזו. /help")
+        else:
+            await self.session(uid).ask(text)
+
+    async def on_button(self, client, cq):
+        uid = int(getattr(cq.from_user, "id", 0) or 0)
+        if not self.allowed(uid):
+            return
+        try:
+            await cq.answer()
+        except Exception:
+            pass
+        d = str(cq.data or "")
+        if d.startswith("a:"):
+            if uid == self.owner:
+                await self.admin(d[2:], cq.message)
+        elif d == "stop":
+            await self.session(uid).do_stop()
+        elif d.startswith("p:"):
+            await self.session(uid).pick(d)
+
+    async def _commands(self):
+        """כפתור ה'תפריט' של טלגרם. רק נוחות — אם נכשל, ממשיכים."""
+        try:
+            from pyrogram.types import BotCommand as C, BotCommandScopeChat, BotCommandScopeDefault
+            base = [C("start", "איך משתמשים"), C("stop", "עצור את מה שרץ"), C("status", "מה הבוט עושה עכשיו")]
+            await self.bot.set_bot_commands(base, scope=BotCommandScopeDefault())
+            await self.bot.set_bot_commands([C("admin", "תפריט מנהל")] + base + [C("groups", "כמה קבוצות אני רואה")],
+                                            scope=BotCommandScopeChat(chat_id=self.owner))
+        except Exception as ex:
+            self.log.info("search_bot: תפריט הפקודות לא נקבע: %s", ex)
+
+    async def start(self):
         ns = self.ns
+        jobs = self.load_jobs()
         self.bot = ns["Client"]("search_bot", api_id=ns["API_ID"], api_hash=ns["API_HASH"],
                                 bot_token=self.token, in_memory=False, workdir=str(ns["DATA_DIR"]))
+        try:                                            # שמות של אנשים וסדרות הם טקסט, לא עיצוב
+            from pyrogram.enums import ParseMode
+            self.bot.set_parse_mode(ParseMode.DISABLED)
+        except Exception as ex:
+            self.log.info("search_bot: parse_mode: %s", ex)
         fl = ns["filters"]
         self.bot.add_handler(ns["MessageHandler"](self.on_message, fl.private & fl.incoming))
         self.bot.add_handler(ns["CallbackQueryHandler"](self.on_button))
         await self.bot.start()
         self.uname = (await self.bot.get_me()).username
-        self.log.info("✅ search_bot: @%s עלה", self.uname)
-        self.task = asyncio.create_task(self.loop())
+        self.log.info("✅ search_bot: @%s עלה (%d מאושרים)", self.uname, len(self.by("ok")))
+        for uid, job in jobs.items():
+            if self.allowed(uid):
+                self.session(uid, job)
+        await self._commands()
 
     async def close(self):
-        if self.task:
-            self.task.cancel()
-        if self.job:
-            self.save()
+        self.save()
+        for x in self.sessions.values():
+            if x.task:
+                x.task.cancel()
         if self.bot:
             await self.bot.stop()
 
