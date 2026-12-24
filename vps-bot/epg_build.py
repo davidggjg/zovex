@@ -670,6 +670,66 @@ def fetch_rubi(want):
     return out
 
 
+# ── [epg_cinema5] HOT cinema 5 מהסקריפט שלנו ──────────────────────────────
+# davidggjg/Hot5 מושך את הלוח כל 6 שעות: {"days":[{"date","programmes":[...]}]},
+# עם שעות בלי תאריך. נבדק ב-24/12/2026 מול HOT Cinema 5 ב-XMLTV הרוסי.
+CINEMA5_URL = "https://raw.githubusercontent.com/davidggjg/Hot5/HEAD/cinema5.json"
+MAP["HOTcinema5"] = ("c", "cinema5")
+
+
+def parse_days(doc):
+    """ממיר לוח עם שעות מקומיות ל-epoch. חצות מזוהה כשהשעה קופצת אחורה."""
+    out = {}
+    for day in doc.get("days") or []:
+        try:
+            base = datetime.strptime(day["date"], "%Y-%m-%d")
+        except Exception:
+            continue
+        rows = []
+        for p in day.get("programmes") or []:
+            try:
+                hh, mm = map(int, p["start"].split(":"))
+            except Exception:
+                continue
+            if (p.get("title") or "").strip():
+                rows.append((hh * 60 + mm, p.get("end"), p["title"].strip(),
+                             (p.get("desc") or "").strip()))
+        # שורה ראשונה שמאוחרת מהשנייה היא הסרט שהתחיל אתמול בלילה
+        shift = -1 if len(rows) > 2 and rows[0][0] > rows[1][0] else 0
+        prev = None
+        for i, (mins, end, title, desc) in enumerate(rows):
+            if prev is not None and mins < prev:
+                shift += 1
+            prev = mins
+            at = lambda d, m: _il_epoch((base + timedelta(days=d, minutes=m))
+                                        .strftime("%Y-%m-%d %H:%M:%S"))
+            start, stop = at(shift, mins), None
+            if end:
+                try:
+                    eh, em = map(int, end.split(":"))
+                    em += eh * 60
+                    stop = at(shift + (em <= mins), em)
+                except Exception:
+                    pass
+            out[start] = {"start": start, "end": stop, "title": title, "desc": desc}
+    progs = [out[k] for k in sorted(out)]
+    for i, p in enumerate(progs):
+        nxt = progs[i + 1]["start"] if i + 1 < len(progs) else None
+        if not p["end"]:                # הסוף חסר: עד הבאה, ולא יותר מ-3 שעות
+            p["end"] = min(nxt or p["start"] + 7200, p["start"] + 10800)
+        elif nxt and p["end"] > nxt:
+            p["end"] = nxt
+    return progs
+
+
+def fetch_cinema5():
+    try:
+        return parse_days(json.loads(_get(CINEMA5_URL).decode("utf-8")))
+    except Exception as e:
+        print(f"  ⚠ cinema5 נכשל: {e}", file=sys.stderr)
+        return []
+
+
 def fetch_xmltv():
     """מוריד את קבצי ה-XMLTV ומחזיר {channel_id: [תוכניות]}."""
     import gzip, xml.etree.ElementTree as ET
@@ -698,7 +758,7 @@ def fetch_xmltv():
     return out
 
 
-NAMES = {"w": "walla", "i": "isramedia", "y": "yes", "h": "hot", "f": "freetv", "x": "xmltv", "r": "xmltv"}
+NAMES = {"w": "walla", "i": "isramedia", "y": "yes", "h": "hot", "f": "freetv", "x": "xmltv", "r": "xmltv", "c": "hot"}
 
 def _fresh(progs):
     """יש כאן לוח שימושי? כלומר תוכנית אחת לפחות שעוד לא הסתיימה.
@@ -743,6 +803,7 @@ def build():
     w_x = ids("x")
     xm = fetch_xmltv() if w_x else {}
     rubi = fetch_rubi(ids("r"))
+    cinema5 = fetch_cinema5()
     print(f"וואלה: {len(walla)} · yes: {len(yes)} · HOT: {len(hot)}/{len(w_hot)} · "
           f"FreeTV: {len(ftv)}/{len(w_ftv)} · XMLTV: {len(w_x & set(xm))}/{len(w_x)} · rubi122: {len(rubi)}/{len(ids('r'))} ערוצים",
           file=sys.stderr)
@@ -761,6 +822,8 @@ def build():
             return ftv.get(cid, [])
         if src == "x":
             return xm.get(cid, [])
+        if src == "c":
+            return cinema5
         if src == "r":
             return rubi.get(cid, [])
         if cid not in isra_cache:
