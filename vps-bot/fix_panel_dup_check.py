@@ -12,7 +12,9 @@ END = "<!-- [/dup_check] -->"
 A = '<div id="addMsg" class="ok"></div>'
 ADD = TAG + r'''<div id="dupHint" style="font-size:13px;line-height:1.6;margin:8px 0"></div>
 <script>
-/* [dup_check] */
+/* [dup_check] [dup_check.2] */
+function _dupTypeOk(m,type){ return !type||(type==="tv")===!!m.series_name; }
+function _dupEsc(s){ return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function _dupNorm(s){ return String(s||"").toLowerCase().replace(/[\s\-_:–—'"`.,!?()\[\]]+/g," ").trim(); }
 function _dupUrl(m){
   let s;
@@ -28,6 +30,7 @@ function dupFind(){
   const self=typeof editingId!=="undefined"?editingId:null;
   const ser=String(e.series_name||"").trim();
   const tm=e.tmdb_id||(typeof _zvTmdb!=="undefined"&&_zvTmdb?_zvTmdb.id:null);
+  const tmType=e.tmdb_type||(typeof _zvTmdb!=="undefined"&&_zvTmdb?_zvTmdb.type:null);
   const t=_dupNorm(e.title), vid=String(e.video_url||"").trim();
   const seen=new Set(), out=[];
   for(const m of list){
@@ -40,7 +43,7 @@ function dupFind(){
     }
     let why="";
     if(vid&&m.video_url===vid) why="אותו קישור וידאו";
-    else if(tm&&m.tmdb_id&&String(m.tmdb_id)===String(tm)) why="אותו מזהה TMDB ("+tm+")";
+    else if(tm&&m.tmdb_id&&String(m.tmdb_id)===String(tm)&&_dupTypeOk(m,tmType)) why="אותו מזהה TMDB ("+tm+")";
     else if(!ser&&!mser&&t&&_dupNorm(m.title)===t&&(!e.year||!m.year||String(e.year)===String(m.year))) why="אותו שם"+(e.year&&m.year?" ושנה":"");
     if(!why) continue;
     const key=mser||m.id; if(seen.has(key)) continue; seen.add(key);
@@ -59,7 +62,31 @@ function dupShow(){
     '<br><span style="opacity:.8">אפשר עדיין לשמור — תישאל לפני השמירה.</span></div>':"";
   return d;
 }
+function _dupTmdbExisting(x){
+  const list=(typeof movies!=="undefined"&&Array.isArray(movies))?movies:[];
+  return list.find(m=>m&&m.tmdb_id&&String(m.tmdb_id)===String(x.tmdb_id)&&_dupTypeOk(m,x.type)&&m.category!=="שידורים חיים");
+}
+function _dupLink(m){ return '<a href="'+_dupEsc(_dupUrl(m))+'" target="_blank" rel="noopener" style="color:#0071e3">'+_dupEsc(m.series_name||m.title)+'</a>'; }
+function _dupMarkResults(){                     /* סימון ברשימת התוצאות של חיפוש TMDB */
+  const box=document.getElementById("tmdbRes"); if(!box) return;
+  box.querySelectorAll(".item").forEach((row,i)=>{
+    const x=window["_t"+i]; if(!x||row.querySelector(".dupTag")) return;
+    const m=_dupTmdbExisting(x); if(!m) return;
+    const d=document.createElement("div"); d.className="dupTag";
+    d.style.cssText="font-size:12px;color:#c0392b;font-weight:700;margin-top:2px";
+    d.innerHTML="⚠️ כבר קיים באתר — "+_dupLink(m);
+    (row.querySelector(".meta")||row).appendChild(d);
+  });
+}
 window.addEventListener("load",()=>{
+  const _dt=window.doTmdb;
+  if(typeof _dt==="function") window.doTmdb=async function(...a){ const r=await _dt.apply(this,a); _dupMarkResults(); return r; };
+  const _pk=window.pickTmdb;
+  if(typeof _pk==="function") window.pickTmdb=function(...a){
+    const r=_pk.apply(this,a);
+    const x=window["_t"+a[0]], m=x&&_dupTmdbExisting(x), box=document.getElementById("tmdbRes");
+    if(m&&box) box.insertAdjacentHTML("beforeend",'<div style="margin-top:6px;background:#fff4e5;border:1px solid #ffb74d;border-radius:10px;padding:8px 10px;color:#8a4b00;font-size:13px">⚠️ <b>כבר קיים באתר משהו עם מזהה TMDB '+_dupEsc(x.tmdb_id)+':</b> '+_dupLink(m)+"</div>");
+    return r; };
   ["f_title","f_year","f_video","f_series","f_kind","f_season","f_episode"].forEach(id=>{ const el=document.getElementById(id);
     if(el){ el.addEventListener("input",dupShow); el.addEventListener("change",dupShow); } });
   ["pickTmdb","startEdit","openAdd","clearForm","pickExisting"].forEach(fn=>{ const o=window[fn]; if(typeof o!=="function") return;
@@ -84,8 +111,11 @@ def main():
             print("אין מה לשחזר"); return 0
         i = s.index(TAG); j = s.index(END, i) + len(END)
         open(P, "w", encoding="utf-8").write(s[:i] + s[j:]); print("✓ הפאנל שוחזר"); return 0
-    if TAG in s:
+    if "[dup_check.2]" in s:
         print("✓ הפאנל כבר בודק כפילויות"); return 0
+    if TAG in s:                                # גרסה קודמת — מחליפים
+        i = s.index(TAG); j = s.index(END, i) + len(END)
+        s = s[:i] + s[j:]
     assert s.count(A) == 1, "לא נמצא טופס ההוספה בפאנל"
     out = s.replace(A, ADD, 1)
     if mode == "--check":
