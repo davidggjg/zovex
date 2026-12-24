@@ -11,7 +11,8 @@ fi
 T=$(mktemp); trap 'rm -f "$T"' EXIT
 curl -fsSL "https://raw.githubusercontent.com/davidggjg/zovex/$REF/vps-bot/epg_build.py" -o "$T" || { echo "❌ הורדה נכשלה"; exit 1; }
 python3 -c "import ast,sys; ast.parse(open('$T').read())" || { echo "❌ הקובץ פגום — לא נגעתי"; exit 1; }
-[ -f "$BAK" ] || cp "$DEST" "$BAK" 2>/dev/null
+# מגבים את מה שמותקן עכשיו; הרצה חוזרת של אותו קובץ לא דורסת את הגיבוי
+cmp -s "$T" "$DEST" || cp "$DEST" "$BAK" 2>/dev/null
 install -m 644 "$T" "$DEST"
 echo "→ בונה לוח שידורים…"
 python3 "$DEST" 2>&1 | grep -E "וואלה:|HOT|FreeTV|נכשל|ערוצים" | head -12
