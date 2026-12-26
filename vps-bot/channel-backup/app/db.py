@@ -173,11 +173,17 @@ class DB:
             cap += self.extra(a["premium"])[0]
         return n, cap
 
+    def big_break(self):
+        """הפסקה ארוכה שמאפשרת להגיע למכסה: 10 ביום בערך 5 שעות, 20 ביום בערך שעתיים."""
+        fit = 86400 * C.BIG_BATCH / self.base(True) - C.BIG_WORK
+        k = min(1, max(3600, fit) / C.BIG_BREAK[1]) if C.BIG_BREAK[1] else 1
+        return C.BIG_BREAK[0] * k, C.BIG_BREAK[1] * k
+
     def rest(self, size, factor=1.0, flood=False):
         """קובץ הסתיים (או נכשל): קובע מתי מותר הבא. נשמר בדיסק, ולכן תקף גם אחרי הפעלה מחדש."""
         big = size > C.LIMIT
         n = self.today(big)
-        gap = C.SMALL_GAP if not big else C.BIG_BREAK if n and n % C.BIG_BATCH == 0 else C.BIG_GAP
+        gap = C.SMALL_GAP if not big else self.big_break() if n and n % C.BIG_BATCH == 0 else C.BIG_GAP
         with self.tx():
             have, left = self.extra(big)
             if left:                              # אם טלגרם ביקשה להאט, חוזרים להפסקות הרגילות

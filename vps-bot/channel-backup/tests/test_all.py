@@ -155,6 +155,15 @@ class Tests(unittest.TestCase):
         db.rest(5); s.assertTrue(170 < at() < 361); db.rest(5); s.assertTrue(170 < at() < 361); db.rest(5); s.assertGreater(at(), 700)
         db.add_extra(0, 5); db.rest(5, flood=True); s.assertGreater(at(), 700); s.assertEqual(db.extra(0), (8, 0))       # טלגרם ביקשה להאט
 
+    def test_big_break_fits_quota(s):
+        C.BIG_BREAK = (16200, 19800); db = new(1); seen = {}
+        for q in (5, 10, 12, 15, 20): db.put("big_day", q); a, b = db.big_break(); seen[q] = (a + b) / 2 / 3600
+        s.assertEqual((seen[5], seen[10]), (5, 5)); s.assertTrue(2.9 < seen[15] < 3.5 and 1.8 < seen[20] < 2.3, seen)
+        s.assertGreaterEqual(24 / (seen[20] + 1.4) * 3, 20)                                                   # מספיק ל-20 ביממה
+        import subprocess
+        r = subprocess.run([sys.executable, "-B", "-m", "app.cli", "limit", "big", "15", "small", "40", "7", "3"], cwd=str(pathlib.Path(__file__).parents[1]), capture_output=True, text=True, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        s.assertEqual((db.base(1), db.base(0)), (15, 40)); s.assertIn("עוד לא מחובר", r.stdout)
+
     def test_batches_and_gaps(s):
         w, db = s.paced(); C.SMALL_GAP, C.BIG_GAP, C.BIG_BREAK = (720, 1680), (600, 1200), (16200, 19800); db.add_account(100, "p", 1); db.add_account(1, "a", 0); db.add_account(2, "b", 0); db.x("UPDATE accounts SET state='ready'")
         db.add_files([(i, "b", C.LIMIT + 1) for i in range(1, 9)] + [(50, "s", 5), (51, "s", 5)], 99); got = []

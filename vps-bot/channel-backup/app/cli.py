@@ -56,13 +56,20 @@ async def checkapi():
 
 
 def limit():
-    """limit ID כמות [ID כמות ...]: מכסה יומית לחשבון. 0 = בלי מכסה."""
+    """limit ID כמות [...]: מכסה יומית לחשבון, 0 = בלי. במקום ID אפשר big או small: המכסה הכללית."""
     from .db import DB
     a = sys.argv[2:]
-    if not a or len(a) % 2 or not all(x.isdigit() for x in a):
+    if not a or len(a) % 2 or not all(x.isdigit() for x in a[1::2]) \
+            or not all(x.isdigit() or x in ("big", "small") for x in a[::2]):
         sys.exit("שימוש: limit ID כמות [ID כמות ...]")
     db = DB(C.DB_PATH)
-    for id, n in zip(map(int, a[::2]), map(int, a[1::2])):
+    for id, n in zip(a[::2], map(int, a[1::2])):
+        if not id.isdigit():
+            n = max(1, min(20 if id == "big" else 80, n))
+            db.put(id + "_day", n)
+            print("✅ %s ביחד: %d ביום" % ("גדולים" if id == "big" else "רגילים", n))
+            continue
+        id = int(id)
         r = db.one("SELECT name FROM accounts WHERE id=?", id)
         if not r:
             print("⚠️ %d עוד לא מחובר, לא הוגדר" % id)
