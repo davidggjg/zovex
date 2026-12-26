@@ -143,7 +143,7 @@ def home(db):
                                C.LIMIT, b)["n"] for b in (0, 1))
             L += ["", "היום: רגילים <b>%d/%d</b> · גדולים <b>%d/%d</b>" % (
                 db.today(False), db.quota(False), db.today(True), db.quota(True))]
-            days = max(-(-n // db.quota(False)), -(-big_n // db.quota(True)))
+            days = max(-(-n // db.base(False)), -(-big_n // db.base(True)))
             if days:
                 L.append("בקצב הזה יסתיים בעוד כ-%d ימים" % days if days > 1 else "בקצב הזה יסתיים תוך יממה")
             if n and accs and all(a["premium"] for a in accs):
@@ -172,6 +172,8 @@ def home(db):
     kb = [[btn("⏹ עצור", "stop") if on else btn("▶️ התחל גיבוי", "go")],
           [btn("📍 איפה כל חשבון", "where"), btn("👥 חשבונות", "accs")],
           [btn("➕ הוסף חשבון", "add"), btn("⚙️ הגדרות", "set")]]
+    if db.paced:
+        kb.insert(1, [btn("➕ העלה עוד", "ex")])
     if len(prem) == 1:
         kb.insert(1, [btn("⏱ הפסקה זמנית לפרימיום", "snz:%d" % prem[0]["id"])])
     if s["failed"][0]:
@@ -234,6 +236,27 @@ def snooze(db, id):
             kb + [[btn("‹ לחשבון", "acc:%d" % id)], BACK])
 
 
+def extra(db, kind=""):
+    if kind not in ("0", "1"):
+        n, b = (db.one("SELECT COUNT(*) n FROM files WHERE status='pending' AND (size>?)=?", C.LIMIT, k)["n"]
+                for k in (0, 1))
+        return ("<b>העלה עוד</b>\n\nליום רגוע: מוסיף קבצים מעל המכסה של היום, עם הפסקות קצרות יותר.\n"
+                "איזה קבצים להוסיף?",
+                [[btn("📄 רגילים (מחכים %d)" % n, "ex:0")], [btn("🎬 גדולים, מעל 2GB (מחכים %d)" % b, "ex:1")], BACK])
+    big = kind == "1"
+    have, left = db.extra(big)
+    room = C.EXTRA_MAX[big] - have
+    L = ["<b>העלה עוד</b> · %s" % ("גדולים" if big else "רגילים"), "",
+         "היום עלו %d מתוך %d." % (db.today(big), db.quota(big))]
+    if have:
+        L.append("הוספת היום %d, נשארו מהם %d." % (have, left))
+    L.append("כמה להוסיף?" if room > 0 else "הגעת למקסימום התוספות להיום (%d), כדי לא להסתכן בחסימה." % C.EXTRA_MAX[big])
+    if not db.running:
+        L.append("\n⚠️ הגיבוי עצור. הם יעלו אחרי שתלחץ \"התחל גיבוי\".")
+    nums = [btn(str(i), "exs:%s:%d" % (kind, i)) for i in range(1, min(10, room) + 1)]
+    return "\n".join(L), [r for r in (nums[:5], nums[5:]) if r] + [[btn("‹ סוג אחר", "ex")], BACK]
+
+
 def errs(db):
     rows = db.all("SELECT * FROM files WHERE status='failed' ORDER BY msg_id LIMIT 15")
     n = db.stats()["failed"][0]
@@ -246,7 +269,7 @@ def settings(db):
     o, p = db.get("ordered", "0") == "1", db.paced
     pace = ("<b>קצב</b>\n\n" + (
         "רגילים: <b>%d ביום</b>, אחד בכל פעם, החשבונות לפי תור.\nגדולים (מעל 2GB): <b>%d ביום</b>, רק חשבון Premium, "
-        "%d ואז הפסקה ארוכה.\nבין קובץ לקובץ יש הפסקה אקראית." % (db.quota(False), db.quota(True), C.BIG_BATCH) if p else
+        "%d ואז הפסקה ארוכה.\nבין קובץ לקובץ יש הפסקה אקראית." % (db.base(False), db.base(True), C.BIG_BATCH) if p else
         "⚠️ <b>בלי הגבלה</b>. כל החשבונות יחד, בלי הפסקות. סיכון גבוה יותר לחסימה.") + "\n\n")
     kb = [[btn("רגילים −5", "lim:small:-5"), btn("רגילים +5", "lim:small:5")],
           [btn("גדולים −1", "lim:big:-1"), btn("גדולים +1", "lim:big:1")]] if p else [[btn("הפעל קצב בטוח", "pace")]]
@@ -288,6 +311,8 @@ class Bot:
     def view(self, scr):
         k, _, a = scr.partition(":")
         fn = {"home": home, "where": where, "accs": accounts, "errs": errs, "set": settings}.get(k)
+        if k == "ex":
+            return extra(self.db, a)
         return fn(self.db) if fn else (snooze if k == "snz" else account)(self.db, int(a))
 
     def show(self, chat, mid, scr, page=None):
@@ -382,7 +407,7 @@ class Bot:
     def press(self, chat, mid, data):
         db, (k, _, a) = self.db, data.partition(":")
         note = None
-        if k in ("home", "where", "accs", "errs", "set", "acc", "snz"):
+        if k in ("home", "where", "accs", "errs", "set", "acc", "snz", "ex"):
             self.show(chat, mid, data)
         elif k == "go":
             db.put("running", 1)
@@ -400,7 +425,7 @@ class Bot:
         elif k == "lim":
             w, _, d = a.partition(":")
             big = w == "big"
-            db.put(w + "_day", max(1, min(20 if big else 80, db.quota(big) + int(d))))
+            db.put(w + "_day", max(1, min(20 if big else 80, db.base(big) + int(d))))
             self.show(chat, mid, "set")
         elif k == "pace":
             db.put("paced", 1)
@@ -411,6 +436,11 @@ class Bot:
         elif k in ("pause", "resume"):
             db.acc(int(a), want="paused" if k == "pause" else "on")
             self.show(chat, mid, "acc:" + a)
+        elif k == "exs":
+            kind, _, n = a.partition(":")
+            n = db.add_extra(int(kind == "1"), min(10, int(n)))
+            note = "נוספו %d קבצים להיום" % n if n else "הגעת למקסימום להיום"
+            self.show(chat, mid, "ex:" + kind)
         elif k == "snzs":
             id, _, m = a.partition(":")
             m = max(0, min(720, int(m)))
@@ -461,7 +491,7 @@ class Bot:
             for chat, v in list(self.live.items()):
                 if time.time() > v[2]:
                     del self.live[chat]
-                elif v[1] in ("home", "where") or v[1].startswith(("acc:", "snz:")):
+                elif v[1] in ("home", "where") or v[1].startswith(("acc:", "snz:", "ex")):
                     page = self.view(v[1])
                     if page != v[3]:
                         self.show(chat, v[0], v[1])

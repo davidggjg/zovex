@@ -110,8 +110,26 @@ class DB:
     def paced(self):
         return self.get("paced", "1") == "1"
 
-    def quota(self, big):
+    def base(self, big):
         return int(self.get("big_day", C.BIG_DAY) if big else self.get("small_day", C.SMALL_DAY))
+
+    def extra(self, big):
+        """(כמה נוספו היום בכפתור, כמה מהם עוד לא עלו). מתאפס בחצות."""
+        day, n, left = (self.get("extra%d" % big) or "0:0:0").split(":")
+        return (int(n), int(left)) if int(day) == int(day_start()) else (0, 0)
+
+    def add_extra(self, big, n):
+        """מוסיף למכסה של היום ומתחיל מיד. מחזיר כמה נוספו בפועל."""
+        with self.tx():
+            have, left = self.extra(big)
+            n = max(0, min(n, C.EXTRA_MAX[big] - have))
+            if n:
+                self.put("extra%d" % big, "%d:%d:%d" % (day_start(), have + n, left + n))
+                self.put("big_at" if big else "small_at", 0)
+        return n
+
+    def quota(self, big):
+        return self.base(big) + self.extra(big)[0]
 
     def today(self, big):
         """כמה הושלמו היום. נספר מהקבצים עצמם, ולכן הפעלה מחדש לא מאפסת."""
@@ -137,11 +155,18 @@ class DB:
             return "מחכה לתור", None
         return None
 
-    def rest(self, size, factor=1.0):
+    def rest(self, size, factor=1.0, flood=False):
         """קובץ הסתיים (או נכשל): קובע מתי מותר הבא. נשמר בדיסק, ולכן תקף גם אחרי הפעלה מחדש."""
         big = size > C.LIMIT
         n = self.today(big)
         gap = C.SMALL_GAP if not big else C.BIG_BREAK if n and n % C.BIG_BATCH == 0 else C.BIG_GAP
+        with self.tx():
+            have, left = self.extra(big)
+            if left:                              # אם טלגרם ביקשה להאט, חוזרים להפסקות הרגילות
+                left = 0 if flood else left - 1
+                self.put("extra%d" % big, "%d:%d:%d" % (day_start(), have, left))
+                if left:
+                    gap = C.EXTRA_GAP
         self.put("big_at" if big else "small_at", time.time() + random.uniform(*gap) * factor)
 
     def claim(self, account, limit, premium=False):

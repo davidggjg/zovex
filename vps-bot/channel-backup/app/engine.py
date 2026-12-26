@@ -157,7 +157,7 @@ class Runner:
             await self.nap(15)
         except (Flood, LoggedOut, NoAccess, Net) as e:
             if isinstance(e, Flood):             # לא מעבירים את העומס מיד לחשבון הבא
-                self.db.rest(row["size"], self.tick)
+                self.db.rest(row["size"], self.tick, flood=True)
             # אם התשובה לשליחה אבדה, נותנים לטלגרם זמן לסיים לפני שבודקים בגיבוי
             maybe = self.db.one("SELECT verify_from v FROM files WHERE msg_id=?", id)["v"] is not None
             self.db.release(id, 30 * self.tick if maybe else 0, str(e))

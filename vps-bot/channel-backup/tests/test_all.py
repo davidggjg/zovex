@@ -101,7 +101,7 @@ class Tests(unittest.TestCase):
     def paced(s, gap=0, small=60, big=12):
         w = World(4); w.chaos = False
         w.src = {i: ("BIG%d" if i % 6 == 0 else "s%d") % i for i in range(1, small + big + 1)}
-        C.SMALL_GAP = C.BIG_GAP = C.BIG_BREAK = (gap, gap)
+        C.SMALL_GAP = C.BIG_GAP = C.BIG_BREAK = C.EXTRA_GAP = (gap, gap)
         return w, new(1)
 
     def test_quota_rotation_and_premium(s):
@@ -119,6 +119,22 @@ class Tests(unittest.TestCase):
         w, db = s.paced(small=20, big=0); db.put("running", 1); db.add_account(2, "x", 0); db.acc(2, state="loggedout")
         s.go(w, db, 6, ids=(1, 3)); s.assertEqual({i for i, n in w.who if n[0] == "s"}, {1, 3})
         s.assertEqual(sum(n[0] == "s" for _, n in w.who), 17)
+
+    def test_extra(s):
+        w, db = s.paced(small=80, big=16); db.put("running", 1); ids = (1, 2, 3, 100); n = lambda k: sum(x[0] == k for _, x in w.who)
+        s.go(w, db, 4, ids=ids, until_done=False); s.assertEqual((n("s"), n("B")), (40, 10))
+        b = bot.Bot(lambda m, **k: {"message_id": 7}, db); s.assertIn("'ex'", str(bot.home(db)[1])); b.press(1, 7, "ex"); b.press(1, 7, "ex:1")
+        s.assertIn("5", b.press(1, 7, "exs:0:5")); s.assertIn("3", b.press(1, 7, "exs:1:3")); s.assertIn("40/45", bot.home(db)[0]); s.assertIn("10/13", bot.home(db)[0])
+        db.recover(); s.go(w, db, 2, ids=ids, until_done=False); s.assertEqual((n("s"), n("B")), (45, 13)); s.assertEqual((db.extra(0), db.extra(1)), ((5, 0), (3, 0)))
+        s.assertEqual([db.add_extra(1, 10), db.add_extra(1, 10), db.add_extra(0, 10), db.add_extra(0, 10)], [7, 0, 10, 5]); s.assertIn("מקסימום", bot.extra(db, "1")[0])
+        b.press(1, 7, "lim:small:5"); s.assertEqual((db.base(0), db.quota(0)), (45, 65))
+        db.put("extra0", "%d:9:9" % (time.time() - 200000)); s.assertEqual((db.extra(0), db.quota(0)), ((0, 0), 45))   # למחרת מתאפס
+
+    def test_extra_gaps(s):
+        w, db = s.paced(); C.SMALL_GAP, C.EXTRA_GAP = (720, 1680), (180, 360); at = lambda: float(db.get("small_at")) - time.time()
+        db.rest(5); s.assertGreater(at(), 700); db.add_extra(0, 3); s.assertLess(at(), 0)                                # מתחיל מיד
+        db.rest(5); s.assertTrue(170 < at() < 361); db.rest(5); s.assertTrue(170 < at() < 361); db.rest(5); s.assertGreater(at(), 700)
+        db.add_extra(0, 5); db.rest(5, flood=True); s.assertGreater(at(), 700); s.assertEqual(db.extra(0), (8, 0))       # טלגרם ביקשה להאט
 
     def test_batches_and_gaps(s):
         w, db = s.paced(); C.SMALL_GAP, C.BIG_GAP, C.BIG_BREAK = (720, 1680), (600, 1200), (16200, 19800)
@@ -349,7 +365,7 @@ class Tests(unittest.TestCase):
         b.update(msg(1, "/start")); s.assertIn("פרטי", calls[-1][1]["text"])
         b.update(cb(1, "stop2")); s.assertTrue(db.running)
         b.update(msg(me, "/start"))
-        for d in "home where accs add acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 stop home".split():
+        for d in "home where accs add acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 ex ex:0 ex:1 exs:0:3 exs:1:1 ex:9 stop home".split():
             b.update(cb(me, d)); s.assertTrue(db.running, d); b.tick()
         s.assertTrue(all("<x>" not in k.get("text", "") for _, k in calls))
         for _, k in calls:
