@@ -212,6 +212,12 @@ def account(db, id):
     d = db.one("SELECT COUNT(*) n,COALESCE(SUM(size),0) b FROM files WHERE status='done' AND account=?", id)
     t = "%s\n<code>%d</code>\n\n%s\n\nגיבה: %d קבצים (%s)" % (name(a), id, acc_line(a), d["n"], size(d["b"]))
     kb = []
+    if db.paced:
+        today, cap = db.account_today(a)
+        t += "\nהיום: %d%s" % (today, " מתוך %d (מכסה אישית)" % cap if cap else ". אין מכסה אישית")
+        c = lambda text, v: btn(text, "cap:%d:%s" % (id, v))
+        kb.append([c("מכסה −1", "-1"), c("מכסה +1", "1"), c("בלי מכסה", "0")] if a["day_max"]
+                  else [c("קבע מכסה יומית לחשבון", "1")])
     if a["state"] == "noaccess" and C.SOURCE_LINK and C.BACKUP_LINK:
         kb.append([{"text": "ערוץ המקור", "url": C.SOURCE_LINK}, {"text": "ערוץ הגיבוי", "url": C.BACKUP_LINK}])
     if a["state"] == "loggedout":
@@ -436,6 +442,13 @@ class Bot:
         elif k in ("pause", "resume"):
             db.acc(int(a), want="paused" if k == "pause" else "on")
             self.show(chat, mid, "acc:" + a)
+        elif k == "cap":
+            id, _, d = a.partition(":")
+            r = db.one("SELECT day_max FROM accounts WHERE id=?", int(id))
+            if r:
+                old = r["day_max"]
+                db.acc(int(id), day_max=0 if d == "0" else 10 if not old else max(1, min(40, old + int(d))))
+            self.show(chat, mid, "acc:" + id)
         elif k == "exs":
             kind, _, n = a.partition(":")
             n = db.add_extra(int(kind == "1"), min(10, int(n)))

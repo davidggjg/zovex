@@ -51,6 +51,7 @@ class DB:
         self.c.execute("PRAGMA synchronous=FULL")
         self.c.executescript(SCHEMA)
         for table, col, kind in (("accounts", "snooze", "REAL NOT NULL DEFAULT 0"),      # הפסקה זמנית, עד מתי
+                                 ("accounts", "day_max", "INTEGER NOT NULL DEFAULT 0"),  # מכסה אישית, 0 = אין
                                  ("logins", "method", "TEXT NOT NULL DEFAULT 'qr'")):    # qr/num
             if col not in [r["name"] for r in self.all("PRAGMA table_info(%s)" % table)]:
                 try:
@@ -148,12 +149,29 @@ class DB:
         until = float(self.get("big_at" if big else "small_at", 0))
         if until > now:
             return "הפסקה", until
-        ids = {r["id"] for r in self.all("SELECT id FROM accounts WHERE state='ready' AND want='on' AND premium=? "
-                                         "AND snooze<=?", int(big), now)} | {account}
+        free = {}
+        for r in self.all("SELECT * FROM accounts WHERE (state='ready' AND want='on' AND premium=? AND snooze<=?) "
+                          "OR id=?", int(big), now, account):
+            n, cap = self.account_today(r)
+            if not cap or n < cap:
+                free[r["id"]] = n / (r["day_max"] or C.SHARE)
+        if account not in free:
+            return "המכסה של החשבון להיום הושלמה", day_start() + 86400
+        # התור: מי שהכי רחוק מהמכסה שלו, ובשוויון לפי הסדר. כך העומס מתפזר על כל היום
         last = int(self.get("turn%d" % big, 0))
-        if min(ids, key=lambda i: (i <= last, i)) != account:
+        if min(free, key=lambda i: (free[i], i <= last, i)) != account:
             return "מחכה לתור", None
         return None
+
+    def account_today(self, a):
+        """(כמה החשבון העלה היום, המכסה האישית שלו או 0). תוספת "העלה עוד" הולכת לחשבון עם המכסה הגדולה."""
+        n = self.one("SELECT COUNT(*) n FROM files WHERE status='done' AND account=? AND done_at>=?",
+                     a["id"], day_start())["n"]
+        cap = a["day_max"]
+        if cap and cap == self.one("SELECT MAX(CASE WHEN day_max=0 THEN 1000000 ELSE day_max END) m FROM accounts "
+                                   "WHERE premium=?", a["premium"])["m"]:
+            cap += self.extra(a["premium"])[0]
+        return n, cap
 
     def rest(self, size, factor=1.0, flood=False):
         """קובץ הסתיים (או נכשל): קובע מתי מותר הבא. נשמר בדיסק, ולכן תקף גם אחרי הפעלה מחדש."""

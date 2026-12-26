@@ -120,6 +120,25 @@ class Tests(unittest.TestCase):
         s.go(w, db, 6, ids=(1, 3)); s.assertEqual({i for i, n in w.who if n[0] == "s"}, {1, 3})
         s.assertEqual(sum(n[0] == "s" for _, n in w.who), 17)
 
+    def test_account_caps(s):
+        w, db = s.paced(small=80, big=0); db.put("running", 1); cnt = lambda: collections.Counter(i for i, _ in w.who)
+        for i, c in ((1, 20), (2, 10), (3, 10)): db.add_account(i, "a%d" % i, 0); db.acc(i, day_max=c)
+        s.go(w, db, 5, ids=(1, 2, 3), until_done=False); s.assertEqual(cnt(), {1: 20, 2: 10, 3: 10})
+        q = [i for i, _ in w.who]; s.assertTrue(all(4 <= q[k:k + 10].count(1) <= 6 for k in range(0, 31)), q)     # מפוזר, לא ברצף בסוף
+        db.put("small_day", 60); s.go(w, db, .6, ids=(1, 2, 3), until_done=False); s.assertEqual(sum(cnt().values()), 40)
+        s.assertEqual({a["detail"] for a in db.all("SELECT * FROM accounts")}, {"המכסה של החשבון להיום הושלמה"})
+        db.put("small_day", 40); db.add_extra(0, 5); s.go(w, db, 2, ids=(1, 2, 3), until_done=False); s.assertEqual(cnt(), {1: 25, 2: 10, 3: 10})
+        db.x("UPDATE files SET done_at=done_at-86400"); db.put("extra0", "0:0:0"); s.go(w, db, 4, ids=(1, 2, 3), until_done=False); s.assertEqual(sum(cnt().values()), 67); s.assertTrue(10 < cnt()[2] <= 20 and 10 < cnt()[3] <= 20 and cnt()[1] <= 45, cnt())   # למחרת מתאפס
+        b = bot.Bot(lambda m, **k: {"message_id": 7}, db); g = lambda: db.one("SELECT day_max d FROM accounts WHERE id=2")["d"]
+        b.press(1, 7, "cap:2:1"); s.assertEqual(g(), 11); b.press(1, 7, "cap:2:-1"); b.press(1, 7, "cap:2:0"); s.assertEqual(g(), 0); b.press(1, 7, "cap:2:1"); s.assertEqual(g(), 10); b.press(1, 7, "cap:404:1")
+        s.assertIn("מכסה אישית", bot.account(db, 2)[0])
+
+    def test_capped_account_offline_or_snoozed(s):
+        w, db = s.paced(small=80, big=0); db.put("running", 1)
+        for i, c in ((1, 20), (2, 10), (3, 10)): db.add_account(i, "a", 0); db.acc(i, day_max=c)
+        db.acc(1, snooze=time.time() + 99); s.go(w, db, 3, ids=(1, 2, 3), until_done=False)
+        s.assertEqual(collections.Counter(i for i, _ in w.who), {2: 10, 3: 10})                                   # הצעירים לא מפצים על הוותיק
+
     def test_extra(s):
         w, db = s.paced(small=80, big=16); db.put("running", 1); ids = (1, 2, 3, 100); n = lambda k: sum(x[0] == k for _, x in w.who)
         s.go(w, db, 4, ids=ids, until_done=False); s.assertEqual((n("s"), n("B")), (40, 10))
@@ -137,14 +156,14 @@ class Tests(unittest.TestCase):
         db.add_extra(0, 5); db.rest(5, flood=True); s.assertGreater(at(), 700); s.assertEqual(db.extra(0), (8, 0))       # טלגרם ביקשה להאט
 
     def test_batches_and_gaps(s):
-        w, db = s.paced(); C.SMALL_GAP, C.BIG_GAP, C.BIG_BREAK = (720, 1680), (600, 1200), (16200, 19800)
+        w, db = s.paced(); C.SMALL_GAP, C.BIG_GAP, C.BIG_BREAK = (720, 1680), (600, 1200), (16200, 19800); db.add_account(100, "p", 1); db.add_account(1, "a", 0); db.add_account(2, "b", 0); db.x("UPDATE accounts SET state='ready'")
         db.add_files([(i, "b", C.LIMIT + 1) for i in range(1, 9)] + [(50, "s", 5), (51, "s", 5)], 99); got = []
         for _ in range(4):
             r = db.claim(100, C.LIMIT_PREMIUM, True); s.assertIsNotNone(r); s.assertIsNone(db.claim(100, C.LIMIT_PREMIUM, True))
             db.done(r["msg_id"], None); db.rest(r["size"]); got.append(float(db.get("big_at")) - time.time())
             s.assertIsNone(db.claim(100, C.LIMIT_PREMIUM, True)); s.assertEqual(db.why[0], "הפסקה"); db.put("big_at", 0)
         s.assertTrue(all(590 < got[k] < 1201 for k in (0, 1, 3))); s.assertTrue(16190 < got[2] < 19801)
-        r = db.claim(1, C.LIMIT); s.assertEqual(r["msg_id"], 50); db.done(50, None); db.rest(5); s.assertIsNone(db.claim(2, C.LIMIT))
+        s.assertIsNone(db.claim(2, C.LIMIT)); r = db.claim(1, C.LIMIT); s.assertEqual(r["msg_id"], 50); db.done(50, None); db.rest(5); s.assertIsNone(db.claim(2, C.LIMIT))
         s.assertTrue(700 < float(new(1).get("small_at")) - time.time() < 1681)
 
     def snooze_run(s, ids, stop_in, during, premium_file=True):
@@ -365,7 +384,7 @@ class Tests(unittest.TestCase):
         b.update(msg(1, "/start")); s.assertIn("פרטי", calls[-1][1]["text"])
         b.update(cb(1, "stop2")); s.assertTrue(db.running)
         b.update(msg(me, "/start"))
-        for d in "home where accs add acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 ex ex:0 ex:1 exs:0:3 exs:1:1 ex:9 stop home".split():
+        for d in "home where accs add acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 ex ex:0 ex:1 exs:0:3 exs:1:1 ex:9 cap:5:1 cap:5:-1 cap:5:0 stop home".split():
             b.update(cb(me, d)); s.assertTrue(db.running, d); b.tick()
         s.assertTrue(all("<x>" not in k.get("text", "") for _, k in calls))
         for _, k in calls:

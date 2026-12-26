@@ -55,6 +55,22 @@ async def checkapi():
     print("API תקין")
 
 
+def limit():
+    """limit ID כמות [ID כמות ...]: מכסה יומית לחשבון. 0 = בלי מכסה."""
+    from .db import DB
+    a = sys.argv[2:]
+    if not a or len(a) % 2 or not all(x.isdigit() for x in a):
+        sys.exit("שימוש: limit ID כמות [ID כמות ...]")
+    db = DB(C.DB_PATH)
+    for id, n in zip(map(int, a[::2]), map(int, a[1::2])):
+        r = db.one("SELECT name FROM accounts WHERE id=?", id)
+        if not r:
+            print("⚠️ %d עוד לא מחובר, לא הוגדר" % id)
+            continue
+        db.acc(id, day_max=min(40, n))
+        print("✅ %s: %s" % (r["name"], "%d ביום" % min(40, n) if n else "בלי מכסה"))
+
+
 async def login():
     """התחברות עם קוד, למי שאין לו מסך שני לסריקת QR. הקוד מוקלד בשרת ולא בצ'אט."""
     from .db import DB
@@ -95,7 +111,7 @@ if __name__ == "__main__":
         asyncio.run(login())
     elif cmd == "checkapi":
         asyncio.run(checkapi())
-    elif cmd in ("selftest", "checkbot"):
+    elif cmd in ("selftest", "checkbot", "limit"):
         globals()[cmd]()
     else:
-        sys.exit("שימוש: login | selftest | checkbot | checkapi")
+        sys.exit("שימוש: login | limit | selftest | checkbot | checkapi")

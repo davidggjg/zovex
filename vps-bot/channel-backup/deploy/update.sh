@@ -67,12 +67,12 @@ set -euo pipefail
 case "${1:-}" in
   logs) exec journalctl -u channel-backup-worker -u channel-backup-bot -n 100 -f ;;
   status) exec systemctl --no-pager status channel-backup-worker channel-backup-bot ;;
-  login) set -a; . /etc/channel-backup.env; DATA_DIR=/opt/channel-backup/data; set +a; umask 077
+  login|limit) set -a; . /etc/channel-backup.env; DATA_DIR=/opt/channel-backup/data; set +a; umask 077
     cd /opt/channel-backup/current
-    exec runuser -u channelbackup -- /opt/channel-backup/venv/bin/python -m app.cli login ;;
+    exec runuser -u channelbackup -- /opt/channel-backup/venv/bin/python -m app.cli "$@" ;;
   remove) systemctl disable --now channel-backup-worker channel-backup-bot; rm -rf /opt/channel-backup/data/tmp
     echo "נעצר, והקבצים הזמניים נמחקו. החשבונות וההתקדמות נשמרו. להפעלה: systemctl enable --now channel-backup-worker channel-backup-bot" ;;
-  *) echo "שימוש: channel-backup login | logs | status | remove"; exit 1 ;;
+  *) echo "שימוש: channel-backup login | limit ID כמות | logs | status | remove"; exit 1 ;;
 esac
 S
 chmod 755 /usr/local/bin/channel-backup
