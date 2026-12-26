@@ -8,6 +8,7 @@
 - `app/config.py`: ערוצים, מנהלים ומגבלות.
 
 התקנה ועדכון: `bash deploy/update.sh`. הטוקן וה-API HASH נשמרים ב-`/etc/channel-backup.env` בלבד.
+חיבור חשבון: בבוט, עם מספר וקוד (כפתורי ספרות) או QR.
 פקודות שרת: `channel-backup login | logs | status`.
 בדיקות: `python3 -m unittest discover -s tests`
 

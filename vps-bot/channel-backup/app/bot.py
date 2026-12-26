@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -249,6 +250,23 @@ def settings(db):
         kb + [[btn("עבור למהיר" if o else "עבור לסדר המקורי", "order")], BACK])
 
 
+ADD = ("<b>הוספת חשבון</b>\n\nאיך לחבר?\n\n🔢 <b>מספר וקוד</b>: הכול מהטלפון הזה.\n"
+       "📷 <b>QR</b>: צריך מסך שני, כדי לסרוק ממנו.",
+       [[btn("🔢 מספר וקוד", "add:num")], [btn("📷 QR", "add:qr")], BACK])
+OPEN = "('new','qr','password','phone','code')"
+WHERE = {"app": "בצ׳אט Telegram שבתוך החשבון הזה", "sms": "ב-SMS", "call": "בשיחת טלפון", "mail": "במייל של החשבון"}
+
+
+def phone(text):
+    """מספר בפורמט בינלאומי, או None."""
+    d = re.sub(r"[^\d+]", "", text)
+    if re.fullmatch(r"05\d{8}", d):
+        d = "972" + d[1:]
+    d = d.lstrip("+")
+    d = d[2:] if d.startswith("00") else d
+    return "+" + d if re.fullmatch(r"[1-9]\d{6,14}", d) else None
+
+
 STOP = ("<b>לעצור את הגיבוי?</b>\n\nכל חשבון יסיים את הקובץ הנוכחי ואז ייעצר. אפשר להמשיך בכל רגע מאותה נקודה.",
         [[btn("כן, עצור", "stop2"), btn("לא, להמשיך לעבוד", "home")]])
 
@@ -259,6 +277,7 @@ class Bot:
         self.lock = threading.RLock()
         self.live = {}      # chat -> [message_id, screen, until, last_text]
         self.qr = {}        # login id -> [message_id, rev, status, info]
+        self.typed = {}     # login id -> ספרות שהוקלדו בכפתורים, רק בזיכרון
 
     def view(self, scr):
         k, _, a = scr.partition(":")
@@ -294,16 +313,65 @@ class Bot:
                 chat = m["chat"]["id"]
                 if m["from"]["id"] not in C.MANAGERS:
                     return self.api("sendMessage", chat_id=chat, text="זה בוט פרטי.")
-                l = self.db.one("SELECT id FROM logins WHERE chat=? AND status='password' ORDER BY id DESC", chat)
-                if l and m.get("text") and not m["text"].startswith("/"):
-                    fd = os.open(C.SECRET / ("%d.new" % l["id"]), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                    with os.fdopen(fd, "w") as f:
-                        f.write(m["text"])
-                    os.rename(C.SECRET / ("%d.new" % l["id"]), C.SECRET / str(l["id"]))
-                    self.api("deleteMessage", chat_id=chat, message_id=m["message_id"])
-                    self.api("sendMessage", chat_id=chat, text="הסיסמה התקבלה והודעתך נמחקה. בודק...")
-                    return
+                l = self.db.one("SELECT * FROM logins WHERE chat=? AND created>? AND status IN "
+                                "('password','phone','code') ORDER BY id DESC", chat, time.time() - 900)
+                if (m.get("text") or "").startswith("/"):
+                    self.db.x("UPDATE logins SET status='cancelled' WHERE chat=? AND status='phone'", chat)
+                text = m.get("text") or (m.get("contact") or {}).get("phone_number")
+                if l and text and not text.startswith("/"):
+                    return self.typed_text(l, chat, m["message_id"], text)
                 self.show(chat, None, "home")
+
+    def secret(self, id, text):
+        """מעביר ל-worker דרך קובץ שרק המשתמש של השירות קורא. ה-worker מוחק אותו מיד."""
+        fd = os.open(C.SECRET / ("%d.new" % id), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.rename(C.SECRET / ("%d.new" % id), C.SECRET / str(id))
+
+    def typed_text(self, l, chat, mid, text):
+        say = lambda t, **kw: self.api("sendMessage", chat_id=chat, text=t, **kw)
+        if l["status"] == "phone":
+            n = phone(text)
+            if not n:
+                return say("זה לא נראה כמו מספר טלפון. שלח עם קידומת, למשל +972501234567")
+            self.secret(l["id"], n)
+            self.db.x("UPDATE logins SET status='new' WHERE id=? AND status='phone'", l["id"])
+            return say("מבקש קוד מטלגרם...", reply_markup={"remove_keyboard": True})
+        self.api("deleteMessage", chat_id=chat, message_id=mid)
+        if l["status"] == "password":
+            self.secret(l["id"], text)
+            return say("הסיסמה התקבלה והודעתך נמחקה. בודק...")
+        d = re.sub(r"\D", "", text)
+        if len(d) != int(l["info"].split(":")[1]):
+            return say("זה לא באורך של הקוד. הקלד בכפתורים, או שלח עם רווח בין הספרות: 1 2 3 4 5")
+        self.send_code(l, d)
+
+    def send_code(self, l, code):
+        self.typed.pop(l["id"], None)
+        self.db.x("UPDATE logins SET status='checking' WHERE id=? AND status='code'", l["id"])
+        self.secret(l["id"], code)
+
+    def keypad(self, l):
+        where, n, err = l["info"].split(":", 2)
+        have, k = len(self.typed.get(l["id"], "")), "dg:%d:" % l["id"]
+        rows = [[btn(c, k + c) for c in r] for r in ("123", "456", "789")]
+        rows.append([btn("⌫", k + "x"), btn("0", k + "0"), btn("ביטול", "cancel:%d" % l["id"])])
+        return ("%sטלגרם שלחה קוד %s.\nהקלד אותו בכפתורים, או שלח עם רווח בין הספרות: 1 2 3 4 5\n\n%s" % (
+            "❌ %s.\n\n" % err if err else "", WHERE[where], "● " * have + "○ " * (int(n) - have)),
+            {"inline_keyboard": rows})
+
+    def digit(self, chat, mid, id, c):
+        l = self.db.one("SELECT * FROM logins WHERE id=? AND chat=? AND status='code'", id, chat)
+        if not l:
+            return "הקוד כבר לא בתוקף"
+        cur = self.typed.get(id, "")
+        self.typed[id] = cur = cur[:-1] if c == "x" else cur + c
+        text, kb = self.keypad(l)
+        if len(cur) >= int(l["info"].split(":")[1]):
+            self.send_code(l, cur)
+            text, kb = "בודק את הקוד...", {"inline_keyboard": []}
+        self.api("editMessageText", chat_id=chat, message_id=mid, text=text, reply_markup=kb)
 
     def press(self, chat, mid, data):
         db, (k, _, a) = self.db, data.partition(":")
@@ -351,12 +419,27 @@ class Bot:
             db.acc(int(a), want="remove")
             note = "החשבון יוסר"
             self.show(chat, mid, "accs")
+        elif k == "add" and not a:
+            self.show(chat, mid, None, ADD)
         elif k == "add":
-            db.x("UPDATE logins SET status='cancelled' WHERE chat=? AND status IN ('new','qr','password')", chat)
-            db.x("INSERT INTO logins(chat,created) VALUES(?,?)", chat, time.time())
-            note = "מכין קוד QR"
+            db.x("UPDATE logins SET status='cancelled' WHERE chat=? AND status IN " + OPEN, chat)
+            num = a == "num"
+            db.x("INSERT INTO logins(chat,created,method,status) VALUES(?,?,?,?)", chat, time.time(),
+                 "num" if num else "qr", "phone" if num else "new")
+            if num:
+                self.api("sendMessage", chat_id=chat, text=(
+                    "שלח את מספר הטלפון של החשבון שמוסיפים, למשל +972501234567\n\n"
+                    "אם אתה עכשיו בתוך החשבון הזה, אפשר פשוט ללחוץ על הכפתור למטה."),
+                    reply_markup={"keyboard": [[{"text": "📱 שלח את המספר שלי", "request_contact": True}]],
+                                  "resize_keyboard": True, "one_time_keyboard": True})
+            else:
+                note = "מכין קוד QR"
+        elif k == "dg":
+            id, _, c = a.partition(":")
+            note = self.digit(chat, mid, int(id), c)
         elif k == "cancel":
-            db.x("UPDATE logins SET status='cancelled' WHERE id=? AND status IN ('new','qr','password')", int(a))
+            self.typed.pop(int(a), None)
+            db.x("UPDATE logins SET status='cancelled' WHERE id=? AND status IN " + OPEN, int(a))
         return note
 
     def tick(self):
@@ -380,6 +463,8 @@ class Bot:
                             self.live[chat][2] = v[2]
 
     def login_step(self, l):
+        if l["status"] in ("phone", "checking"):     # הבוט עצמו כבר ענה
+            return
         now = (l["rev"], l["status"], l["info"])
         st = self.qr.setdefault(l["id"], [None, None])
         if st[1] == now:
@@ -401,6 +486,10 @@ class Bot:
             r = self.api("sendPhoto", photo=buf.getvalue(), chat_id=str(chat), reply_markup=cancel, caption=(
                 "סרוק מהטלפון של החשבון שמוסיפים:\nהגדרות › מכשירים › קישור מכשיר.\n\n"
                 "הקוד מתחלף כל חצי דקה. צריך להציג אותו על מסך אחר מהטלפון שסורק."))
+        elif l["status"] == "code":
+            self.typed.pop(l["id"], None)
+            text, kb = self.keypad(l)
+            r = self.api("sendMessage", chat_id=chat, text=text, reply_markup=kb)
         elif l["status"] == "password":
             r = self.api("sendMessage", chat_id=chat, reply_markup=cancel, text=(
                 (l["info"] + ".\n\n" if l["info"] else "") + "בחשבון מופעל אימות דו-שלבי. שלח כאן את הסיסמה שלו.\n"
@@ -424,7 +513,8 @@ class Bot:
                 except Exception:
                     log.exception("tick")
                 time.sleep(4 if not self.db.one(
-                    "SELECT 1 FROM logins WHERE status IN ('new','qr','password')") else 1)
+                    "SELECT 1 FROM logins WHERE created>? AND status IN ('new','qr','password','code','checking')",
+                    time.time() - 660) else 1)
         threading.Thread(target=ticker, daemon=True).start()
         offset = 0
         while True:

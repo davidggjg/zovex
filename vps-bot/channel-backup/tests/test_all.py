@@ -216,6 +216,81 @@ class Tests(unittest.TestCase):
         time.sleep(2.5); left = list(C.TMP.iterdir()); p.send_signal(signal.SIGTERM); p.wait(10)
         s.assertEqual(left, []); s.assertEqual(db.stats()["pending"][0], 1)
 
+    def num_login(s, codes, phone="050-123 4567", pw=None, steps=None, exc=None, kind="App"):
+        """חיבור עם מספר וקוד: הבוט האמיתי מול ה-worker האמיתי, עם טלגרם מדומה."""
+        from app import worker
+        from telethon import errors as te
+        db = new(); calls, asked, chat = [], [], C.MANAGERS[0]
+        def api(m, **kw): calls.append((m, kw)); return {"message_id": 100 + len(calls)}
+        b = bot.Bot(api, db); b.started = 0
+        class Cl:
+            up = False
+            def __init__(c, tmp): c.tmp = tmp; pathlib.Path(str(tmp) + ".session").write_text("k")
+            async def connect(c): c.up = True
+            async def disconnect(c): c.up = False
+            def is_connected(c): return c.up
+            async def send_code_request(c, p):
+                asked.append(p)
+                if exc: raise exc
+                return NS(type=type("SentCodeType" + kind, (), {"length": 5})(), phone_code_hash="h")
+            async def sign_in(c, p=None, code=None, phone_code_hash=None, password=None):
+                if password is not None:
+                    if password != pw: raise te.PasswordHashInvalidError(None)
+                    return 1
+                asked.append(code); assert phone_code_hash == "h"
+                if code != "12305": raise te.PhoneCodeInvalidError(None)
+                if pw: raise te.SessionPasswordNeededError(None)
+            async def get_me(c): return NS(id=77, first_name="דני", last_name=None, premium=True)
+        def msg(t, **k): b.update({"message": dict({"message_id": 9, "from": {"id": chat}, "chat": {"id": chat, "type": "private"}, "text": t}, **k)})
+        def press(d, mid=7): b.update({"callback_query": {"id": "1", "from": {"id": chat}, "data": d, "message": {"message_id": mid, "chat": {"id": chat}}}})
+        st = lambda: db.one("SELECT * FROM logins ORDER BY id DESC")
+        old, worker.new_client = worker.new_client, Cl
+        async def main():
+            press("add"); s.assertIn("add:num", str(calls)); press("add:num"); s.assertIn("request_contact", str(calls[-2:]))
+            msg("שלום"); s.assertEqual(st()["status"], "phone")
+            msg(None, contact={"phone_number": "972501234567"}) if phone is None else msg(phone)
+            s.assertEqual(st()["status"], "new"); id = st()["id"]; t = asyncio.ensure_future(worker.login(db, id))
+            async def until(*w):
+                for _ in range(400):
+                    if st()["status"] in w or t.done(): break
+                    await asyncio.sleep(.01)
+                b.tick(); return st()["status"]
+            for c in codes:
+                if await until("code") != "code": break
+                if c == "cancel": press("cancel:%d" % id); break
+                if " " in c: msg(c)
+                else:
+                    for d in c: press("dg:%d:%s" % (id, d))
+                s.assertEqual(st()["status"], "checking"); await until("code", "password", "done", "failed")
+            for p in steps or []: await until("password"); msg(p); await until("nothing") if p != pw else None
+            await asyncio.wait_for(t, 10); b.tick()
+        try: asyncio.run(main())
+        finally: worker.new_client = old
+        s.assertEqual(list(C.SECRET.iterdir()), []); s.assertEqual([f.name for f in C.SESSIONS.glob("login-*")], [])
+        text = " | ".join(str(k.get("text")) for _, k in calls); s.assertNotIn("12305", text); s.assertNotIn("12305", str([tuple(r) for r in db.all("SELECT * FROM logins")]))
+        return st(), asked, text, db
+
+    def test_login_buttons(s):
+        l, asked, text, db = s.num_login(["1239x05"]); s.assertEqual((l["status"], asked), ("done", ["+972501234567", "12305"]))
+        s.assertEqual(db.one("SELECT premium FROM accounts WHERE id=77")["premium"], 1); s.assertTrue((C.SESSIONS / "77.session").exists())
+        s.assertIn("בצ׳אט Telegram", text); s.assertIn("● ● ○ ○ ○", text)
+
+    def test_login_spaces_contact_and_2fa(s):
+        l, asked, text, db = s.num_login(["1 2 3 0 5"], phone=None, pw="סוד 1", steps=["סוד 1"]); s.assertEqual(l["status"], "done"); s.assertNotIn("סוד 1", text)
+
+    def test_login_wrong_code_then_right(s):
+        l, asked, text, db = s.num_login(["99999", "12305"]); s.assertEqual(l["status"], "done"); s.assertIn("הקוד שגוי", text)
+
+    def test_login_failures(s):
+        from telethon import errors as te
+        l, asked, text, _ = s.num_login(["11111", "22222", "33333"]); s.assertEqual((l["status"], len(asked)), ("failed", 4)); s.assertIn("שלוש פעמים", l["info"])
+        for kw, want in ((dict(exc=te.PhoneNumberInvalidError(None)), "לא תקין"), (dict(exc=te.FloodWaitError(None, 600)), "11 דקות"), (dict(kind="SetUpEmailRequired"), "QR")):
+            s.setUp(); l = s.num_login(["12305"], **kw)[0]; s.assertEqual(l["status"], "failed"); s.assertIn(want, l["info"])
+        s.setUp(); s.assertEqual(s.num_login(["cancel"])[0]["status"], "cancelled")
+
+    def test_phone_numbers(s):
+        for t, w in (("0501234567", "+972501234567"), ("+972 50-123-4567", "+972501234567"), ("00972501234567", "+972501234567"), ("+1 (212) 555 0100", "+12125550100"), ("972501234567", "+972501234567"), ("123", None), ("שלום", None)): s.assertEqual(bot.phone(t), w)
+
     def test_bot(s):
         db = new(); calls = []
         def api(m, **kw): calls.append((m, kw)); return {"message_id": 7}
@@ -228,14 +303,14 @@ class Tests(unittest.TestCase):
         b.update(msg(1, "/start")); s.assertIn("פרטי", calls[-1][1]["text"])
         b.update(cb(1, "stop2")); s.assertTrue(db.running)
         b.update(msg(me, "/start"))
-        for d in "home where accs acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 stop home".split():
+        for d in "home where accs add acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 stop home".split():
             b.update(cb(me, d)); s.assertTrue(db.running, d); b.tick()
         s.assertTrue(all("<x>" not in k.get("text", "") for _, k in calls))
         for _, k in calls:
             for row in k.get("reply_markup", {}).get("inline_keyboard", []):
                 for x in row: s.assertLess(len(x.get("callback_data", "")), 64)
         b.update(cb(me, "stop2")); s.assertFalse(db.running)
-        b.update(cb(me, "add")); db.x("UPDATE logins SET status='password'"); b.tick()
+        b.update(cb(me, "add:qr")); db.x("UPDATE logins SET status='password'"); b.tick()
         b.update(msg(me, "pw123")); l = db.one("SELECT id FROM logins")["id"]
         s.assertEqual((C.SECRET / str(l)).read_text(), "pw123"); s.assertIn("deleteMessage", [c[0] for c in calls])
         db.x("UPDATE logins SET status='done',info='דני'"); b.tick()

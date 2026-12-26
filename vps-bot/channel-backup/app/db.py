@@ -50,11 +50,13 @@ class DB:
         self.c.execute("PRAGMA journal_mode=WAL")
         self.c.execute("PRAGMA synchronous=FULL")
         self.c.executescript(SCHEMA)
-        if "snooze" not in [r["name"] for r in self.all("PRAGMA table_info(accounts)")]:
-            try:
-                self.x("ALTER TABLE accounts ADD COLUMN snooze REAL NOT NULL DEFAULT 0")   # הפסקה זמנית, עד מתי
-            except sqlite3.OperationalError:     # התהליך השני הוסיף ברגע זה
-                pass
+        for table, col, kind in (("accounts", "snooze", "REAL NOT NULL DEFAULT 0"),      # הפסקה זמנית, עד מתי
+                                 ("logins", "method", "TEXT NOT NULL DEFAULT 'qr'")):    # qr/num
+            if col not in [r["name"] for r in self.all("PRAGMA table_info(%s)" % table)]:
+                try:
+                    self.x("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, kind))
+                except sqlite3.OperationalError:     # התהליך השני הוסיף ברגע זה
+                    pass
 
     def x(self, q, *a):
         return self.c.execute(q, a)

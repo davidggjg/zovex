@@ -22,48 +22,93 @@ def save_session(tmp, id):
     tmp.with_name(tmp.name + ".session").rename(C.SESSIONS / ("%d.session" % id))
 
 
+class Stop(Exception):
+    """ההתחברות בוטלה או נכשלה, עם הסבר למשתמש (או None אם בוטלה)."""
+
+
+CODE_ERRORS = {
+    "PhoneNumberInvalidError": "המספר לא תקין. צריך קידומת, למשל +972501234567",
+    "PhoneNumberUnoccupiedError": "אין חשבון טלגרם על המספר הזה",
+    "PhoneNumberBannedError": "טלגרם חסמה את המספר הזה",
+    "PhoneCodeExpiredError": "הקוד כבר לא בתוקף. לחץ שוב על הוסף חשבון",
+    "PhoneNumberFloodError": "יותר מדי ניסיונות עם המספר הזה. נסה מחר",
+    "PhonePasswordFloodError": "יותר מדי ניסיונות עם המספר הזה. נסה מחר",
+}
+
+
 async def login(db, id):
     tmp = C.SESSIONS / ("login-%d" % id)
     pw = C.SECRET / str(id)
     client = new_client(tmp)
     get = lambda: db.one("SELECT status FROM logins WHERE id=?", id)["status"]
-    put = lambda status, info=None: db.x("UPDATE logins SET status=?,info=?,rev=rev+1 WHERE id=?", status, info, id)
+    put = lambda status, info=None: db.x("UPDATE logins SET status=?,info=?,rev=rev+1 WHERE id=?"
+                                         " AND status<>'cancelled'", status, info, id)
     saved, end = False, time.time() + 600
-    try:
-        await client.connect()
+
+    def check():
+        if get() == "cancelled":
+            raise Stop(None)
+        if time.time() > end:
+            raise Stop("עבר הזמן, נסה שוב")
+
+    async def answer():
+        """מה שהמשתמש הקליד בבוט: מספר, קוד או סיסמה. נמחק מהדיסק מיד."""
+        while not pw.exists():
+            check()
+            await asyncio.sleep(.5)
+        text = pw.read_text()
+        pw.unlink()
+        return text
+
+    async def password():
+        put("password")
+        while True:
+            try:
+                return await client.sign_in(password=await answer())
+            except errors.PasswordHashInvalidError:
+                put("password", "הסיסמה שגויה, שלח שוב")
+
+    async def by_qr():
         qr = await client.qr_login()
-        me = None
-        while me is None:
-            if time.time() > end:
-                return put("failed", "עבר הזמן, נסה שוב")
+        while True:
+            check()
             db.x("UPDATE logins SET status='qr',url=?,rev=rev+1 WHERE id=? AND status<>'cancelled'", qr.url, id)
             task = asyncio.ensure_future(qr.wait())
             try:
                 while not task.done():
                     await asyncio.wait({task}, timeout=1)
-                    if get() == "cancelled":
-                        return
-                me = task.result()
+                    check()
+                return task.result()
             except asyncio.TimeoutError:
                 await qr.recreate()
             except errors.SessionPasswordNeededError:
-                put("password")
-                while me is None:
-                    if get() == "cancelled":
-                        return
-                    if time.time() > end:
-                        return put("failed", "עבר הזמן, נסה שוב")
-                    if not pw.exists():
-                        await asyncio.sleep(1)
-                        continue
-                    text = pw.read_text()
-                    pw.unlink()
-                    try:
-                        me = await client.sign_in(password=text)
-                    except errors.PasswordHashInvalidError:
-                        put("password", "הסיסמה שגויה, שלח שוב")
+                return await password()
             finally:
                 task.cancel()
+
+    async def by_number():
+        phone = await answer()
+        sent = await client.send_code_request(phone)
+        kind = type(sent.type).__name__
+        where = {"SentCodeTypeApp": "app", "SentCodeTypeSms": "sms", "SentCodeTypeFirebaseSms": "sms",
+                 "SentCodeTypeCall": "call", "SentCodeTypeEmailCode": "mail", "SentCodeTypeFragmentSms": "sms"}.get(kind)
+        if not where:
+            raise Stop("טלגרם ביקשה אימות שהבוט לא תומך בו למספר הזה. נסה עם QR")
+        info = "%s:%d" % (where, getattr(sent.type, "length", 5) or 5)
+        put("code", info + ":")
+        for left in (2, 1, 0):
+            try:
+                return await client.sign_in(phone, await answer(), phone_code_hash=sent.phone_code_hash)
+            except errors.PhoneCodeInvalidError:
+                if not left:
+                    raise Stop("הקוד שגוי שלוש פעמים. חכה כמה דקות ונסה שוב")
+                put("code", info + ":הקוד שגוי, נסה שוב")
+            except errors.SessionPasswordNeededError:
+                return await password()
+
+    try:
+        await client.connect()
+        await (by_number() if db.one("SELECT method FROM logins WHERE id=?", id)["method"] == "num" else by_qr())
         me = await client.get_me()
         old = db.one("SELECT state FROM accounts WHERE id=?", me.id)
         if old and old["state"] != "loggedout":
@@ -77,9 +122,16 @@ async def login(db, id):
         put("done", name)
     except asyncio.CancelledError:
         raise
+    except Stop as e:
+        if e.args[0]:
+            put("failed", e.args[0])
+    except errors.FloodWaitError as e:
+        put("failed", "טלגרם ביקשה לחכות %d דקות לפני ניסיון נוסף עם החשבון הזה" % (e.seconds // 60 + 1))
     except Exception as e:
-        log.exception("login")
-        put("failed", "ההתחברות נכשלה (%s)" % type(e).__name__)
+        name = type(e).__name__
+        if name not in CODE_ERRORS:
+            log.exception("login")
+        put("failed", CODE_ERRORS.get(name, "ההתחברות נכשלה (%s)" % name))
     finally:
         pw.unlink(missing_ok=True)
         if client.is_connected():
