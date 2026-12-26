@@ -156,7 +156,7 @@ if [ -z "$HOST" ]; then
   SUSER=$(ask "שם משתמש [Enter = root]:"); SUSER=${SUSER:-root}; [[ "$SUSER" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "שם משתמש לא תקין"
 fi
 connect
-[ "$(R cat /etc/machine-id)" != "$(cat /etc/machine-id)" ] || { rm -f "$CFG/env"; die "זו הכתובת של השרת הזה עצמו"; }
+[ "$(R cat /proc/sys/kernel/random/boot_id)" != "$(cat /proc/sys/kernel/random/boot_id)" ] || { rm -f "$CFG/env"; die "זו הכתובת של השרת הזה עצמו"; }
 save_cfg
 SURVEY=$(RS "$DL" <<'E'
 . /etc/os-release; echo "OS=$ID"; echo "NAME=$PRETTY_NAME"; mkdir -p "$1"
