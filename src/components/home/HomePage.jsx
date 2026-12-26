@@ -73,7 +73,7 @@ const CAT_ICON = {
 export default function HomePage({
   user, onLogout, loginWithGoogle, searchTerm, setSearchTerm, selectedCategory, setSelectedCategory,
   allCategories, refreshHistory, onLogoClick, onOpenSearch,
-  movies, seriesMap, liveChannels, isDesktop, handleItemClick, handleContinueWatchingClick, history,
+  movies, allMovies, seriesMap, liveChannels, isDesktop, handleItemClick, handleContinueWatchingClick, history,
   favIds, onHeroPlay, onSearch = false, onLeaveSearch, ready = true,
 }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -366,6 +366,7 @@ export default function HomePage({
       <main style={{ padding: tv ? "4px 18px 60px" : wide ? "4px 14px 30px" : "4px 0 30px", position: "relative", zIndex: 1 }}>
         <Rows
           movies={movies}
+          allMovies={allMovies}
           seriesMap={seriesMap}
           liveChannels={liveChannels}
           allCategories={allCategories}

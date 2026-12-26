@@ -2,21 +2,27 @@ import { useState } from "react";
 import { useDescription } from "./home/useDescription";
 import { ArrowRight, ChevronDown, Play } from "lucide-react";
 import { SPIN } from "./home/helpers";
+import DubToggle from "./home/DubToggle.jsx";
 import { colors, btnGhost, roundBtn, metal, chip } from "@/theme/tokens";
 
-// תצוגת עונות ופרקים של סדרה
-export default function SeriesView({ seriesName, seriesMap, onEpisodePlay, onClose }) {
+// תצוגת עונות ופרקים של סדרה.
+// ‎pair‎ קיים רק כשלסדרה יש גם גרסה מדובבת: ‎{ sub, dub }‎ הם שמות הסדרות,
+// ו-‎seriesName‎ הוא זו שנבחרה. הכותרת והתמונה נשארות של המקור.
+export default function SeriesView({ seriesName, seriesMap, pair, onSelectVersion, onEpisodePlay, onClose }) {
   const [openSeasons, setOpenSeasons] = useState({});
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [showSeasonMenu, setShowSeasonMenu] = useState(false);
 
-  const series = seriesMap[seriesName];
+  const dubbed = !!pair && seriesName === pair.dub;
+  const chosen = seriesMap[seriesName];
+  const series = (pair && seriesMap[pair.sub]) || chosen;
   // התיאור אינו חלק מהקטלוג המהיר. נמשך לפרק הראשון, שנושא את תיאור
   // הסדרה — כך שאין צורך בבקשה נפרדת לכל פרק.
   const description = useDescription(series?.episodes?.[0] || series);
-  const episodes = series?.episodes || [];
+  const episodes = chosen?.episodes || [];
   const seasonNums = [...new Set(episodes.map(e => e.season_number || 1))].sort((a, b) => a - b);
-  const activeSeason = openSeasons._active !== undefined ? openSeasons._active : seasonNums[0];
+  // לדיבוב יש לפעמים פחות עונות מלמקור; עונה שלא קיימת בגרסה שנבחרה — חוזרים לראשונה
+  const activeSeason = seasonNums.includes(openSeasons._active) ? openSeasons._active : seasonNums[0];
   const activeEps = episodes.filter(e => (e.season_number || 1) === activeSeason).sort((a, b) => (a.episode_number || 0) - (b.episode_number || 0));
   return (
     <div className="zv-page" style={{ background: colors.bg, minHeight: "100vh", direction: "rtl", color: colors.text }}>
@@ -35,7 +41,7 @@ export default function SeriesView({ seriesName, seriesMap, onEpisodePlay, onClo
         <div style={{ display: "flex", gap: 18, alignItems: "center", marginBottom: 16 }}>
         {series?.thumbnail_url && <img src={series.thumbnail_url} alt="" style={{ width: "clamp(120px, 34vw, 190px)", aspectRatio: "1 / 1.48", objectFit: "cover", display: "block", borderRadius: 26, flexShrink: 0, boxShadow: "0 0 0 1px rgba(255,255,255,0.1), 0 20px 36px -14px #000" }} onError={e => e.target.style.display = "none"} />}
         <div style={{ minWidth: 0 }}>
-        <h1 style={{ fontSize: "clamp(26px, 7.4vw, 46px)", fontWeight: 800, lineHeight: 1.12, letterSpacing: "-0.02em", margin: "0 0 12px", color: colors.text }}>{seriesName}</h1>
+        <h1 style={{ fontSize: "clamp(26px, 7.4vw, 46px)", fontWeight: 800, lineHeight: 1.12, letterSpacing: "-0.02em", margin: "0 0 12px", color: colors.text }}>{pair ? pair.sub : seriesName}</h1>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {series?.category && <span style={{ background: "rgba(224,16,25,0.2)", border: "1px solid rgba(224,16,25,0.55)", color: "#FFD9D9", padding: "5px 14px", borderRadius: 99, fontSize: 13, fontWeight: 700 }}>{series.category}</span>}
           <span style={{ background: "rgba(255,255,255,0.07)", color: colors.textSecondary, border: "1px solid rgba(255,255,255,0.08)", padding: "5px 14px", borderRadius: 99, fontSize: 13, fontWeight: 600 }}>{episodes.length} פרקים</span>
@@ -44,6 +50,10 @@ export default function SeriesView({ seriesName, seriesMap, onEpisodePlay, onClo
         </div>
         </div>
         {description && <div style={{ margin: "0 0 20px" }}><div style={{ fontSize: 16, fontWeight: 700, color: colors.text, marginBottom: 6 }}>תיאור הסדרה</div><p style={{ fontSize: 15, lineHeight: 1.75, color: colors.textSecondary, margin: 0 }}>{description}</p></div>}
+        {pair && (
+          <DubToggle dubbed={dubbed} style={{ marginBottom: 14 }}
+            onChange={d => { setShowSeasonMenu(false); onSelectVersion(d ? pair.dub : pair.sub); }} />
+        )}
         <div style={{ position: "relative", marginBottom: 18 }}>
           <button onClick={() => setShowSeasonMenu(s => !s)} style={{ ...btnGhost, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "13px 22px", fontSize: 16, fontWeight: 800, minWidth: 160 }}>
             <span>עונה {activeSeason}</span><ChevronDown size={18} color="#fff" />

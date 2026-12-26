@@ -78,7 +78,7 @@ export default function SearchPage({ movies, seriesMap, liveChannels, onClose,
       if (kind === "movie" && m.series_name) continue;
       if (kind === "series" && !m.series_name) continue;
       if (year && !inDecade(m.year, year)) continue;
-      if (q && !(hit(m.title) || hit(m.series_name) || hit(m.en_title))) continue;
+      if (q && !(hit(m.title) || hit(m.series_name) || hit(m.en_title) || hit(m._dub))) continue;
 
       if (m.series_name) {
         if (seenSeries.has(m.series_name)) continue;

@@ -73,21 +73,21 @@ function CardGrid({ title, items, isDesktop, handleItemClick }) {
   );
 }
 
-function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedCategory, setSelectedCategory, searchTerm, isDesktop, handleItemClick, onContinueWatchingClick, history, user, favIds }) {
+function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories, selectedCategory, setSelectedCategory, searchTerm, isDesktop, handleItemClick, onContinueWatchingClick, history, user, favIds }) {
   const q = searchTerm.toLowerCase();
 
   // בנה map: קטגוריה → פריטים
   const buildItems = (cat) => {
     const regularMovies = movies.filter(m =>
       !m.series_name &&
-      (m.title || "").toLowerCase().includes(q) &&
+      ((m.title || "").toLowerCase().includes(q) || (m._dub || "").toLowerCase().includes(q)) &&
       (cat === "הכל" || m.category === cat)
     );
     const seen = {};
     const seriesList = [];
     movies.forEach(m => {
       if (!m.series_name || seen[m.series_name]) return;
-      const matchQ = m.series_name.toLowerCase().includes(q) || (m.title || "").toLowerCase().includes(q);
+      const matchQ = m.series_name.toLowerCase().includes(q) || (m.title || "").toLowerCase().includes(q) || (m._dub || "").toLowerCase().includes(q);
       const matchC = cat === "הכל" || m.category === cat;
       if (matchQ && matchC) { seen[m.series_name] = true; seriesList.push(seriesMap[m.series_name]); }
     });
@@ -112,7 +112,7 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   // שורת "המשך צפייה" — רק למחוברים עם היסטוריה
   const historyItems = user && history && history.length > 0
     ? history.slice(0, 30).map(h => {
-        const found = movies.find(m => m.id === h.media_id) ||
+        const found = (allMovies || movies).find(m => m.id === h.media_id) ||
           Object.values(seriesMap).flatMap(s => s.episodes).find(e => e.id === h.media_id);
         // [resume] המיקום נוסע יחד עם הפריט.
         //
@@ -148,7 +148,7 @@ function NetflixRows({ movies, seriesMap, liveChannels, allCategories, selectedC
   // "מועדפים" הוא טאב וירטואלי כמו "היסטוריה" — הבדיקה חייבת להיות לפני
   // ה-early-return של "לא נמצאו תוצאות", אחרת rowsToShow הריק היה תופס.
   if (selectedCategory === "מועדפים") {
-    const favItems = (movies || []).filter(m => favIds && favIds.has(String(m.id)));
+    const favItems = (movies || []).filter(m => favIds && (favIds.has(String(m.id)) || (m._dubId && favIds.has(String(m._dubId)))));
     return (
       <div style={{ paddingTop: 8 }}>
         {favItems.length > 0 ? (

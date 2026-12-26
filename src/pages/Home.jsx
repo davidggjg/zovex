@@ -20,6 +20,7 @@ import { useMovieLibrary } from "@/components/home/useMovieLibrary";
 import SearchPage from "@/components/home/SearchPage";
 import BottomNav from "@/components/home/BottomNav";
 import { isWideLayout } from "@/theme/tvMode";
+import { buildDubs } from "@/components/home/dubs";
 import { useCategories } from "@/components/home/useCategories";
 import { useIsDesktop } from "@/components/home/useIsDesktop";
 import { ls, lsSet, lsDel, lsJson, SPIN } from "@/components/home/helpers";
@@ -88,6 +89,9 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
 
   // ── state ──
   const { movies, loading, complete, liveChannels, loadMovies } = useMovieLibrary();
+  // ‎movies‎ הוא הקטלוג המלא (ניהול, כתובות, פרק הבא). ‎shown‎ הוא מה שמוצג
+  // ברשימות: סרט/סדרה שיש להם גם מקור וגם דיבוב מופיעים בו פעם אחת.
+  const { movies: shown, pairOf } = useMemo(() => buildDubs(movies), [movies]);
   // תמונות הפתיח: בחירה אקראית חדשה פעם ביום.
   useEffect(() => { if (!loading && movies.length) refreshWall(movies); }, [loading, movies]);
   const [categories, saveCats] = useCategories(movies);
@@ -257,6 +261,22 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
     setPendingAction(() => action); setShowDonation(true);
   };
 
+  // הכתובת של סרט, או של סדרה מתוך seriesMap (שיש לה ‎name‎ ולא ‎title‎)
+  const slugOf = item => item.custom_slug || (item.name
+    ? encodeURIComponent(item.name.replace(/ /g, "-"))
+    : encodeURIComponent((item.title || "").replace(/ /g, "-")) + "-" + item.id.slice(0, 6));
+
+  // מעבר בין מתורגם למדובב. גם הכתובת מתחלפת, כדי שרענון ושיתוף ישמרו
+  // על הגרסה שנבחרה. ‎replace‎ — כדי ש"חזור" יצא מהדף ולא יעבור בין גרסאות.
+  const selectSeriesVersion = name => {
+    navigate(`/${slugOf(seriesMap[name])}`, { replace: true });
+    setSelectedSeries(name);
+  };
+  const selectMovieVersion = item => {
+    navigate(`/${slugOf(item)}`, { replace: true });
+    setSelectedMovie(item);
+  };
+
   const handleItemClick = (item, isSer) => {
     const action = () => {
       if (item.is_live) {
@@ -271,11 +291,9 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
         return;
       }
       if (isSer) {
-        const slug = item.custom_slug || encodeURIComponent(item.name.replace(/ /g, "-"));
-        navigate(`/${slug}`); setSelectedSeries(item.name);
+        navigate(`/${slugOf(item)}`); setSelectedSeries(item.name);
       } else {
-        const slug = item.custom_slug || (encodeURIComponent((item.title || "").replace(/ /g, "-")) + "-" + item.id.slice(0, 6));
-        navigate(`/${slug}`); setSelectedMovie(item);
+        navigate(`/${slugOf(item)}`); setSelectedMovie(item);
       }
     };
     setPendingAction(() => action); setShowDonation(true);
@@ -355,7 +373,8 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
         onLeaveSearch={() => navigate("/")}
         ready={!loading}
         onLogoClick={onLogoClick}
-        movies={movies}
+        movies={shown}
+        allMovies={movies}
         seriesMap={seriesMap}
         liveChannels={liveChannels}
         favIds={favIds}
@@ -379,7 +398,7 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
     return (
       <>
       <SearchPage
-        movies={movies}
+        movies={shown}
         seriesMap={seriesMap}
         liveChannels={liveChannels}
         handleItemClick={handleItemClick}
@@ -524,6 +543,8 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
     <>{resumeModal}<SeriesView
       seriesName={selectedSeries}
       seriesMap={seriesMap}
+      pair={pairOf.get("s:" + selectedSeries)}
+      onSelectVersion={selectSeriesVersion}
       onEpisodePlay={playItem}
       // BASE_URL ולא "/zovex/" קשיח: הבסיס הוא /zovex/ ב-GitHub Pages
       // ו-/ בשרת. הכתובת הקשיחה הפכה סגירת דף בשרת לכתובת שמחזירה 404
@@ -549,15 +570,23 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
   );
 
   // ── Movie page ──
+  // הדף והלב הם של המקור; רק מה שמתנגן משתנה לפי הגרסה שנבחרה.
+  const moviePair = selectedMovie && pairOf.get("m:" + selectedMovie.id);
+  const pageMovie = moviePair ? moviePair.sub : selectedMovie;
+  // מי ששמר במועדפים את המדובב לפני האיחוד: הלב מלא, ולחיצה מסירה אותו
+  const favMovie = moviePair && isFavorite(moviePair.dub.id) && !isFavorite(pageMovie.id) ? moviePair.dub : pageMovie;
   if (selectedMovie) return (
     <>{resumeModal}<MovieDetail
-      movie={selectedMovie}
-      movies={movies}
+      movie={pageMovie}
+      movies={shown}
+      hasDub={!!moviePair}
+      dubbed={!!moviePair && selectedMovie.id === moviePair.dub.id}
+      onSelectVersion={d => selectMovieVersion(d ? moviePair.dub : moviePair.sub)}
       onPlay={() => playItem(selectedMovie)}
       onClose={() => { setSelectedMovie(null); window.history.replaceState(null, "", import.meta.env.BASE_URL); }}
       onSelectMovie={setSelectedMovie}
-      isFavorite={isFavorite(selectedMovie.id)}
-      onToggleFavorite={user?.id ? toggleFavorite : null}
+      isFavorite={isFavorite(favMovie.id)}
+      onToggleFavorite={user?.id ? () => toggleFavorite(favMovie) : null}
     /></>
   );
 

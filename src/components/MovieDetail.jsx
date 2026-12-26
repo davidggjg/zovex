@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useDescription } from "./home/useDescription";
 import { ArrowRight, Play, Heart, X, Volume2, VolumeX } from "lucide-react";
 import { useTrailer } from "./home/useFavorites";
+import DubToggle from "./home/DubToggle.jsx";
 import { colors, glass, btnMetal, btnGhost, roundBtn } from "@/theme/tokens";
 import { t } from "../i18n";
 
@@ -14,7 +15,8 @@ function baseTitle(title) {
 
 // מסך הפרטים של סרט בודד — פוסטר, תיאור, כפתור צפייה וסרטי המשך
 export default function MovieDetail({ movie, movies, onPlay, onClose, onSelectMovie,
-                                     isFavorite, onToggleFavorite }) {
+                                     isFavorite, onToggleFavorite,
+                                     hasDub, dubbed, onSelectVersion }) {
   // הטריילר מחליף את הפוסטר כשיש. הפוסטר נשאר ברירת המחדל ולא מוחלף עד
   // שהמפתח חוזר בפועל — פריט בלי טריילר נראה בדיוק כמו קודם, בלי הבהוב.
   const trailerKey = useTrailer(movie);
@@ -106,6 +108,7 @@ export default function MovieDetail({ movie, movies, onPlay, onClose, onSelectMo
           {movie.year && <span style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.08)", color: colors.textSecondary, padding: "5px 14px", borderRadius: 99, fontSize: 13, fontWeight: 600 }}>{movie.year}</span>}
         </div>
         {description && <div style={{ margin: "0 0 20px" }}><div style={{ fontSize: 16, fontWeight: 700, color: colors.text, marginBottom: 6 }}>תיאור הסרט</div><p style={{ fontSize: 15, lineHeight: 1.75, color: colors.textSecondary, margin: 0 }}>{description}</p></div>}
+        {hasDub && <DubToggle dubbed={dubbed} onChange={onSelectVersion} style={{ marginBottom: 14 }} />}
         <div style={{ display: "flex", gap: 10 }}>
           <button onClick={onPlay} style={{ ...btnMetal, flex: 1, padding: 17, fontSize: 17, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, cursor: "pointer" }}>
             <Play fill={colors.playRed} color={colors.playRed} size={20} /> לצפייה עכשיו
