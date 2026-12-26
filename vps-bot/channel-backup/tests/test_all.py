@@ -172,6 +172,52 @@ class Tests(unittest.TestCase):
         _, db, w = s.snooze_run((1, 2, 3), "download", during, premium_file=False)
         s.assertEqual(sorted(w.dst.values()), sorted(w.src.values()))
 
+    def send_real(s, m, limit=1024, bad_cover=0):
+        """build_media ו-send האמיתיים, מול לקוח מדומה. מחזיר מה נשלח בפועל לטלגרם."""
+        from app import tg
+        from telethon import errors as te, functions as f, types as t
+        out = NS(sent=None, tail=[], covers=0)
+        class Cl:
+            async def download_media(c, x, file=None, thumb=None): return b"COVER" if isinstance(x, t.Photo) else b"THUMB"
+            async def upload_file(c, data, file_name): return (file_name, data)
+            async def send_message(c, dst, text, **k): out.tail.append((text, k["formatting_entities"], k["reply_to"]))
+            async def __call__(c, r):
+                if isinstance(r, f.messages.UploadMediaRequest):
+                    out.covers += 1
+                    if out.covers <= bad_cover: raise te.ServerError(None, "x")
+                    assert r.media.file == ("cover.jpg", b"COVER"); return NS(photo=NS(id=5, access_hash=6, file_reference=b"r"))
+                if len(r.message.encode("utf-16-le")) // 2 > limit: raise te.MediaCaptionTooLongError(None)
+                out.sent = r; return NS(updates=[t.UpdateMessageID(id=900, random_id=r.random_id)])
+        a = tg.Account.__new__(tg.Account); a.client, a.dst = Cl(), t.InputPeerChannel(1, 1)
+        async def main(): return await a.send(m, await a.build_media(m, "FILE"), 42)
+        old, tg.asyncio.sleep = asyncio.sleep, lambda x: old(0)
+        try: s.assertEqual(asyncio.run(main()), 900)
+        finally: tg.asyncio.sleep = old
+        return out
+
+    def video(s, text="", ents=None, cover=True):
+        from telethon import types as t
+        doc = t.Document(1, 1, b"", None, "video/mp4", 99, 2, [t.DocumentAttributeVideo(5400, 1920, 1080, supports_streaming=True), t.DocumentAttributeFilename("סרט.mp4")], thumbs=[t.PhotoSize("m", 320, 180, 9)])
+        return t.Message(id=3, peer_id=t.PeerChannel(1), date=None, message=text, entities=ents, invert_media=True, media=t.MessageMediaDocument(
+            document=doc, spoiler=True, video_timestamp=60, video_cover=t.Photo(8, 8, b"", None, [], 2) if cover else None))
+
+    def test_cover_thumb_caption(s):
+        from telethon import types as t
+        ents = [t.MessageEntityBold(0, 4), t.MessageEntityTextUrl(5, 5, "https://x.y")]
+        r = s.send_real(s.video("כותר תיאור 😀", ents)).sent; d = r.media
+        s.assertEqual((r.message, r.entities, r.invert_media), ("כותר תיאור 😀", ents, True))
+        s.assertEqual((d.thumb, d.video_cover.id, d.spoiler, d.video_timestamp, d.file), (("thumb.jpg", b"THUMB"), 5, True, 60, "FILE"))
+        s.assertEqual((d.attributes[0].duration, d.attributes[0].w, d.attributes[0].supports_streaming, d.attributes[1].file_name), (5400, 1920, True, "סרט.mp4"))
+        o = s.send_real(s.video(cover=False)); s.assertEqual((o.covers, o.sent.media.video_cover), (0, None))
+        o = s.send_real(s.video(), bad_cover=1); s.assertEqual(o.sent.media.video_cover.id, 5)
+        o = s.send_real(s.video("x"), bad_cover=9); s.assertEqual((o.sent.message, o.sent.media.video_cover), ("x", None))
+
+    def test_long_caption_keeps_format(s):
+        from telethon import types as t
+        text = "😀" * 500 + "ab" * 300; o = s.send_real(s.video(text, [t.MessageEntityBold(990, 100), t.MessageEntityItalic(1500, 10)]))
+        s.assertEqual(o.sent.message + "".join(x[0] for x in o.tail), text); s.assertEqual([(e.offset, e.length) for e in o.sent.entities], [(990, 34)])
+        s.assertEqual([(type(e).__name__[13:], e.offset, e.length) for e in o.tail[0][1]], [("Bold", 0, 66), ("Italic", 476, 10)]); s.assertEqual(o.tail[0][2], 900)
+
     def test_snooze_real_transfer_code(s):
         """הקוד האמיתי של ההורדה וההעלאה, מול לקוח מדומה: תוכן זהה, בלי בקשות בזמן ההפסקה."""
         from app import tg
@@ -309,6 +355,7 @@ class Tests(unittest.TestCase):
         for _, k in calls:
             for row in k.get("reply_markup", {}).get("inline_keyboard", []):
                 for x in row: s.assertLess(len(x.get("callback_data", "")), 64)
+        s.assertIn("⬇️ מוריד 50%", bot.home(db)[0]); s.assertIn("&lt;b&gt;.mkv", bot.home(db)[0])
         b.update(cb(me, "stop2")); s.assertFalse(db.running)
         b.update(cb(me, "add:qr")); db.x("UPDATE logins SET status='password'"); b.tick()
         b.update(msg(me, "pw123")); l = db.one("SELECT id FROM logins")["id"]

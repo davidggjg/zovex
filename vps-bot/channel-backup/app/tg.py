@@ -1,6 +1,8 @@
 """כל המגע עם טלגרם (Telethon) נמצא כאן בלבד."""
 import asyncio
+import copy
 import hashlib
+import logging
 import os
 import secrets
 from contextlib import contextmanager
@@ -9,6 +11,8 @@ from telethon import TelegramClient, errors, functions, types
 
 from . import config as C
 from .errors import Flood, LoggedOut, Net, NoAccess, NoSpace, Rejected
+
+log = logging.getLogger("tg")
 
 
 def new_client(session, **kw):
@@ -240,7 +244,7 @@ class Account:
 
     async def build_media(self, m, handle):
         if isinstance(m.media, types.MessageMediaPhoto):
-            return types.InputMediaUploadedPhoto(file=handle)
+            return types.InputMediaUploadedPhoto(file=handle, spoiler=m.media.spoiler)
         doc = m.media.document
         keep = (types.DocumentAttributeFilename, types.DocumentAttributeVideo, types.DocumentAttributeAudio,
                 types.DocumentAttributeImageSize, types.DocumentAttributeAnimated)
@@ -257,7 +261,25 @@ class Account:
                 thumb = None
         return types.InputMediaUploadedDocument(
             file=handle, mime_type=doc.mime_type or "application/octet-stream", attributes=attrs, thumb=thumb,
-            force_file=not playable, nosound_video=(playable and not animated) or None)
+            force_file=not playable, nosound_video=(playable and not animated) or None,
+            spoiler=m.media.spoiler, video_cover=await self.cover(m), video_timestamp=m.media.video_timestamp)
+
+    async def cover(self, m):
+        """תמונת השער שהוגדרה לסרטון. נפרדת מהתמונה הממוזערת, ולכן מועלית לבד."""
+        photo = getattr(m.media, "video_cover", None)
+        if not isinstance(photo, types.Photo):
+            return None
+        for attempt in range(3):
+            try:
+                data = await self.client.download_media(photo, file=bytes)
+                up = await self.client.upload_file(data, file_name="cover.jpg")
+                r = await self.client(functions.messages.UploadMediaRequest(
+                    peer=self.dst, media=types.InputMediaUploadedPhoto(file=up)))
+                return types.InputPhoto(r.photo.id, r.photo.access_hash, r.photo.file_reference)
+            except (errors.RPCError, OSError, ValueError, TypeError, AttributeError, asyncio.TimeoutError) as e:
+                log.warning("cover %s: %s", m.id, type(e).__name__)      # בלי שער הקובץ עדיין עולה
+                await asyncio.sleep(1 + attempt)
+        return None
 
     async def send(self, m, media, random_id):
         text = m.message or ""
@@ -265,7 +287,8 @@ class Account:
 
         async def go(text, ents):
             return await self.client(functions.messages.SendMediaRequest(
-                peer=self.dst, media=media, message=text, random_id=random_id, entities=ents or None))
+                peer=self.dst, media=media, message=text, random_id=random_id, entities=ents or None,
+                invert_media=m.invert_media or None))
         with translate():
             rest = ""
             try:
@@ -273,7 +296,8 @@ class Account:
                     res = await go(text, ents)
                 except errors.MediaCaptionTooLongError:
                     head, rest = cut16(text, 1024)
-                    res = await go(head, None)
+                    at = len16(head)
+                    res = await go(head, part_ents(ents, 0, at))
             except errors.RandomIdDuplicateError:
                 return None           # כבר נשלח קודם באותו מזהה
             new_id = next((u.id for u in getattr(res, "updates", [])
@@ -282,8 +306,9 @@ class Account:
                 try:
                     while rest:
                         head, rest = cut16(rest, 4096)
-                        await self.client.send_message(self.dst, head, parse_mode=None, reply_to=new_id,
-                                                       link_preview=False)
+                        await self.client.send_message(self.dst, head, formatting_entities=part_ents(
+                            ents, at, at + len16(head)), reply_to=new_id, link_preview=False)
+                        at += len16(head)
                 except (errors.RPCError, OSError, ValueError, asyncio.TimeoutError):
                     pass              # הקובץ כבר עלה, אסור להעלות אותו שוב בגלל המשך הכיתוב
             return new_id
@@ -296,6 +321,22 @@ class Account:
                 await self.client.disconnect()
         except (errors.RPCError, OSError, asyncio.TimeoutError):
             pass
+
+
+def len16(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+def part_ents(ents, a, b):
+    """העיצוב (מודגש, קישורים וכו') ששייך לקטע a..b של התיאור."""
+    out = []
+    for e in ents:
+        s, t = max(e.offset, a), min(e.offset + e.length, b)
+        if s < t:
+            e = copy.copy(e)
+            e.offset, e.length = s - a, t - s
+            out.append(e)
+    return out
 
 
 async def lanes(items, fn):

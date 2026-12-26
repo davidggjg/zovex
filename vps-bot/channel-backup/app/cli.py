@@ -20,7 +20,7 @@ def selftest():
             (T.upload_file, ["file_name"]), (T.qr_login, []),
             (f.messages.SendMediaRequest.__init__, ["peer", "media", "message", "random_id", "entities"]),
             (f.upload.SaveBigFilePartRequest.__init__, ["file_id", "file_part", "file_total_parts", "bytes"]),
-            (t.InputMediaUploadedDocument.__init__, ["thumb", "force_file", "nosound_video"])]
+            (t.InputMediaUploadedDocument.__init__, ["thumb", "force_file", "nosound_video", "video_cover", "spoiler", "video_timestamp"])]
     for fn, args in need:
         have = inspect.signature(fn).parameters
         for a in args:

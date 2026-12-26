@@ -135,7 +135,7 @@ def home(db):
         L.append("⏸ נעצר, מסיים %d קבצים אחרונים" % busy if busy else "⏸ עצור")
     if total:
         p = s["done"][1] / tb if tb else s["done"][0] / total
-        L += ["%s %d%%" % (bar(p), p * 100), "",
+        L += ["%s %.*f%%" % (bar(p), 1 if p < .1 else 0, p * 100), "",
               "הושלמו: <b>%d</b> מתוך %d" % (s["done"][0], total),
               "נשארו: %d (%s)" % (s["pending"][0] + s["working"][0], size(left))]
         if db.paced:
@@ -156,6 +156,12 @@ def home(db):
     if on and accs and not db.get("scanned"):
         L.append("🔎 עדיין סורק את ערוץ המקור, המספרים יגדלו")
     L.append("חשבונות: %d עובדים מתוך %d" % (busy, len(accs)))
+    for a in accs:
+        if a["state"] == "working" and a["phase"]:
+            t = PHASE.get(a["phase"], "")
+            if a["phase"] in ("download", "upload") and a["total"]:
+                t += " %d%% · %s/ש׳" % (min(1, (a["pos"] or 0) / a["total"]) * 100, size(a["speed"]))
+            L += ["", "%s: %s" % (name(a), t), "📄 %s (%s)" % (esc((a["file"] or "")[:60]), size(a["total"]))]
     big = db.one("SELECT COUNT(*) n FROM files WHERE status='pending' AND size>?", C.LIMIT)["n"]
     if big and not any(a["premium"] for a in accs):
         L.append("⚠️ %d קבצים מעל 2GB מחכים לחשבון Premium" % big)
