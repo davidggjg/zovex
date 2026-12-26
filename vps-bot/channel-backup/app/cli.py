@@ -1,0 +1,101 @@
+"""פקודות שרת: selftest, checkbot, login"""
+import asyncio
+import getpass
+import inspect
+import sys
+import time
+
+from . import config as C
+
+
+def selftest():
+    """מוודא שגרסת Telethon שהותקנה תומכת בכל מה שהקוד משתמש בו."""
+    import segno  # noqa: F401
+    import telethon
+    from telethon import TelegramClient as T, errors, functions as f, types as t
+    from . import bot, tg, worker  # noqa: F401
+    need = [(T.__init__, ["receive_updates", "flood_sleep_threshold"]),
+            (T.iter_download, ["offset", "limit", "chunk_size", "request_size", "file_size"]),
+            (T.iter_messages, ["reverse", "min_id", "ids"]), (T.download_media, ["thumb"]),
+            (T.upload_file, ["file_name"]), (T.qr_login, []),
+            (f.messages.SendMediaRequest.__init__, ["peer", "media", "message", "random_id", "entities"]),
+            (f.upload.SaveBigFilePartRequest.__init__, ["file_id", "file_part", "file_total_parts", "bytes"]),
+            (t.InputMediaUploadedDocument.__init__, ["thumb", "force_file", "nosound_video"])]
+    for fn, args in need:
+        have = inspect.signature(fn).parameters
+        for a in args:
+            assert a in have, "%s חסר ב-%s" % (a, fn.__qualname__)
+    for e in ("UnauthorizedError AuthKeyError ForbiddenError ServerError TimedOutError FloodWaitError "
+              "ChannelPrivateError ChatAdminRequiredError UserBannedInChannelError ChannelInvalidError "
+              "FileReferenceExpiredError FileReferenceInvalidError MediaCaptionTooLongError RandomIdDuplicateError "
+              "SessionPasswordNeededError PasswordHashInvalidError").split():
+        getattr(errors, e)
+    print("בדיקה עצמית תקינה, Telethon", telethon.__version__)
+
+
+def checkbot():
+    from .bot import Api
+    me = Api(C.BOT_TOKEN)("getMe")
+    if not me:
+        sys.exit("הטוקן לא תקין, או שאין לשרת גישה לטלגרם")
+    print("הבוט: https://t.me/" + me["username"])
+
+
+async def checkapi():
+    from telethon import TelegramClient, errors
+    from telethon.sessions import MemorySession
+    c = TelegramClient(MemorySession(), C.API_ID, C.API_HASH)
+    await c.connect()
+    try:
+        await c.qr_login()
+    except errors.ApiIdInvalidError:
+        sys.exit("ה-API ID וה-API HASH לא מתאימים זה לזה")
+    finally:
+        await c.disconnect()
+    print("API תקין")
+
+
+async def login():
+    """התחברות עם קוד, למי שאין לו מסך שני לסריקת QR. הקוד מוקלד בשרת ולא בצ'אט."""
+    from .db import DB
+    from .tg import new_client
+    from .worker import save_session
+    C.make_dirs()
+    tmp = C.SESSIONS / ("cli-%d" % time.time())
+    client = new_client(tmp)
+    ok = False
+    try:
+        await client.start(phone=lambda: input("מספר טלפון עם קידומת, למשל +972...: ").strip(),
+                           code_callback=lambda: input("הקוד שקיבלת בטלגרם: ").strip(),
+                           password=lambda: getpass.getpass("סיסמת אימות דו-שלבי: "))
+        me = await client.get_me()
+        db = DB(C.DB_PATH)
+        old = db.one("SELECT state FROM accounts WHERE id=?", me.id)
+        if old and old["state"] != "loggedout":
+            await client.log_out()
+            print("החשבון הזה כבר מחובר")
+            return
+        await client.disconnect()
+        save_session(tmp, me.id)
+        ok = True
+        name = " ".join(filter(None, [me.first_name, me.last_name])) or str(me.id)
+        db.add_account(me.id, name, me.premium)
+        print("✅ %s חובר ומצטרף לעבודה" % name)
+    finally:
+        if client.is_connected():
+            await client.disconnect()
+        if not ok:
+            for f in C.SESSIONS.glob(tmp.name + ".session*"):
+                f.unlink()
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "login":
+        asyncio.run(login())
+    elif cmd == "checkapi":
+        asyncio.run(checkapi())
+    elif cmd in ("selftest", "checkbot"):
+        globals()[cmd]()
+    else:
+        sys.exit("שימוש: login | selftest | checkbot | checkapi")
