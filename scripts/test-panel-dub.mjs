@@ -140,6 +140,20 @@ if (smart) {
   check("סדרה חדשה מהחלון כמדובב מקבלת את הסימון", db.filter(m => m.series_name === "סדרה אחרת מדובב לעברית").length === 2);
 }
 
+// ניהול: סדרה עם דיבוב היא כרטיס אחד
+await p.evaluate(async () => { document.querySelectorAll(".zv-dlg-bg").forEach(x => x.remove()); await loadContent(); showTab("manage"); document.getElementById("mq").value = "הארי"; renderManage(); });
+const top = p.locator("#manageList > .ser");
+check("ניהול: הארי פוטר מופיע פעם אחת, עם מספר הפרקים בכל גרסה", await top.count() === 1 && /מתורגם 2 · מדובב \d+/.test(await top.first().textContent()), await top.first().locator(".pill").first().textContent());
+await top.first().locator(".head").first().click();
+check("ניהול: בפנים יש את המדובב, סגור", await top.locator(".ser").isVisible() && await top.locator(".ser .item").first().isHidden());
+await top.locator(".ser .head .t").click();
+check("ניהול: פרקי הדיבוב נפתחים", await top.locator(".ser .item").first().isVisible());
+if (shot) await p.screenshot({ path: shot.replace(".png", "-manage.png") });
+await top.locator(".ser .item button").first().click();
+check("ניהול: עריכת פרק מדובב", await val("f_series") === "הארי פוטר מדובב לעברית" && await pressed() === "true");
+await p.evaluate(() => { openAdd(); showTab("manage"); document.getElementById("mq").value = "מדובב"; renderManage(); });
+check("ניהול: מדובב שהמקור שלו לא בחיפוש נשאר כרטיס רגיל", (await p.locator("#manageList > .ser .head .t").allTextContents()).includes("הארי פוטר מדובב לעברית"));
+
 // הכלל בפאנל = הכלל באתר
 const names = [...new Set((cat ? JSON.parse(fs.readFileSync(cat, "utf8")) : db).map(m => m.series_name || m.title || ""))]
   .concat(["שרק (מדובב)", "שרק - מדובב", "שרק בדיבוב עברי", "שרק (לא מדובב)", "שרק מתורגם 1", "המדובבים"]);

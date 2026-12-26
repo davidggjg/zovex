@@ -7,13 +7,13 @@ import shutil, sys
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 P = args[0] if args else "/opt/zovex-bot/admin.html"
 mode = next((a for a in sys.argv[1:] if a.startswith("--")), "")
-VER = "[dub.3]"
+VER = "[dub.4]"
 TAG = "<!-- [dub] -->"
 END = "<!-- [/dub] -->"
 NEED = ['id="f_kind"', 'id="f_series"', 'id="f_title"', 'id="f_slug"', 'id="seriesFields"', "function saveItem", "function startEdit"]
 ADD = TAG + r'''
 <script>
-/* [dub.3] הכלל זהה ל-src/components/home/dubs.js באתר (test-panel-dub.mjs משווה ביניהם) */
+/* [dub.4] הכלל זהה ל-src/components/home/dubs.js באתר (test-panel-dub.mjs משווה ביניהם) */
 const _DUB_L="[א-ת]", _DUB_SUF=" מדובב לעברית", _DUB_SLUG="-hebrew-dubbed";
 const _DUB_RE=new RegExp(`(?<!${_DUB_L})(?:ב?דיבוב(?:\\s+(?:ל|ב)?עברי(?:ת)?)|מדובב(?:ת|ים)?(?:\\s+(?:ל|ב)?עברית)?)(?!${_DUB_L})`,"g");
 const _DUB_SUB=new RegExp(`(?<!${_DUB_L})(?:(?:לא|כולל)\\s+)?(?:מתורגמ?ת?|מתורגם|תרגום\\s+מובנה)(?:\\s+(?:ל|ב)?עברית)?(?!${_DUB_L})`,"g");
@@ -189,6 +189,21 @@ function _dubUploadButtons(){
     if(chip&&c&&c[0]&&dubIs(c[0].name)){ const g=c.find(x=>!dubIs(x.name)); if(g) chip.textContent="🔗 נראה כמו: "+g.name; }
   });
 }
+/* ניהול תוכן: סדרה שיש לה דיבוב היא כרטיס אחד, והפרקים המדובבים בתוכו */
+function _dubManage(){
+  const cards=[...document.querySelectorAll("#manageList > .ser")], t=c=>c.querySelector(".head .t"), by=new Map();
+  cards.forEach(c=>{ const n=t(c).textContent; if(!dubIs(n)) by.set(dubKey(n),c); });
+  cards.forEach(c=>{
+    const n=t(c).textContent, main=dubIs(n)&&by.get(dubKey(n)); if(!main||main.dataset.dub) return;
+    const body=main.querySelector(":scope > .head + div"), p1=main.querySelector(".head .pill"), p2=c.querySelector(".head .pill"); if(!body||!p1||!p2) return;
+    main.dataset.dub="1";
+    const q=p=>parseInt(p.textContent)||0, a=q(p1), b=q(p2);
+    p1.textContent="מתורגם "+a+" · מדובב "+b; p2.textContent=b+" פרקים";
+    t(c).textContent="🎙 מדובב"; t(c).title=n; c.querySelector(".head img")?.remove();
+    const h=document.createElement("div"); h.className="muted"; h.style.cssText="margin:6px 0 2px;font-weight:700"; h.textContent="מתורגם / רגיל"; body.prepend(h);
+    c.style.marginTop="10px"; body.append(c);
+  });
+}
 window.addEventListener("load",()=>{
   const kind=_dubEl("f_kind"), box=document.createElement("div"); box.id="dubBox";
   box.innerHTML='<label>גרסה</label><div style="display:flex;gap:8px;margin-bottom:6px">'+
@@ -202,6 +217,7 @@ window.addEventListener("load",()=>{
   wrap("useUpload",()=>_dubSync(false));
   wrap("pickExisting",()=>_dubSync(true));
   wrap("pickTmdb",()=>_dubSync(true));
+  wrap("renderManage",_dubManage);
   wrap("loadUploads",_dubUploadButtons);
   if(window.__zvSmartUploads){ const o=window.addSeriesUploads;
     window.addSeriesUploads=async function(gi){ await o.call(this,gi); _dubDialogInit(_serGroups[gi]); }; }
