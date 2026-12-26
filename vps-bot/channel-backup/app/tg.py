@@ -172,6 +172,7 @@ class Account:
                         raise NoSpace() from e
 
                 async def chunk(i):
+                    await progress.gate()
                     want = min(C.PART, size - i * C.PART)
                     err = None
                     for attempt in range(5):
@@ -215,6 +216,7 @@ class Account:
         big = size > 10 * 1024 * 1024
         with translate(), open(path, "rb") as f:
             async def part(i):
+                await progress.gate()
                 f.seek(i * C.PART)
                 data = f.read(C.PART)
                 req = (functions.upload.SaveBigFilePartRequest(fid, i, parts, data) if big

@@ -50,6 +50,11 @@ class DB:
         self.c.execute("PRAGMA journal_mode=WAL")
         self.c.execute("PRAGMA synchronous=FULL")
         self.c.executescript(SCHEMA)
+        if "snooze" not in [r["name"] for r in self.all("PRAGMA table_info(accounts)")]:
+            try:
+                self.x("ALTER TABLE accounts ADD COLUMN snooze REAL NOT NULL DEFAULT 0")   # הפסקה זמנית, עד מתי
+            except sqlite3.OperationalError:     # התהליך השני הוסיף ברגע זה
+                pass
 
     def x(self, q, *a):
         return self.c.execute(q, a)
@@ -114,15 +119,17 @@ class DB:
     def blocked(self, account, big):
         """למה החשבון לא לוקח קובץ עכשיו: (הסבר, עד מתי), או None אם מותר."""
         now = time.time()
-        if self.one("SELECT 1 FROM files WHERE status='working' AND (size>?)=? LIMIT 1", C.LIMIT, int(big)):
+        # קובץ שמחכה אצל חשבון בהפסקה זמנית לא עוצר את שאר החשבונות
+        if self.one("SELECT 1 FROM files f LEFT JOIN accounts a ON a.id=f.account WHERE f.status='working' "
+                    "AND (f.size>?)=? AND COALESCE(a.snooze,0)<=? LIMIT 1", C.LIMIT, int(big), now):
             return "מחכה לתור", None
         if self.today(big) >= self.quota(big):
             return "המכסה להיום הושלמה", day_start() + 86400
         until = float(self.get("big_at" if big else "small_at", 0))
         if until > now:
             return "הפסקה", until
-        ids = {r["id"] for r in self.all("SELECT id FROM accounts WHERE state='ready' AND want='on' AND premium=?",
-                                         int(big))} | {account}
+        ids = {r["id"] for r in self.all("SELECT id FROM accounts WHERE state='ready' AND want='on' AND premium=? "
+                                         "AND snooze<=?", int(big), now)} | {account}
         last = int(self.get("turn%d" % big, 0))
         if min(ids, key=lambda i: (i <= last, i)) != account:
             return "מחכה לתור", None
@@ -196,6 +203,11 @@ class DB:
 
     def acc(self, id, **kw):
         self.x("UPDATE accounts SET %s WHERE id=?" % ",".join(k + "=?" for k in kw), *kw.values(), id)
+
+    def snoozed(self, id):
+        """עד מתי החשבון בהפסקה זמנית, או 0."""
+        r = self.one("SELECT snooze FROM accounts WHERE id=?", id)
+        return r["snooze"] if r and r["snooze"] > time.time() else 0
 
     def stats(self):
         s = {k: (0, 0) for k in ("pending", "working", "done", "failed", "skipped")}

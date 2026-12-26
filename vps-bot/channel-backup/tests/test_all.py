@@ -131,6 +131,77 @@ class Tests(unittest.TestCase):
         r = db.claim(1, C.LIMIT); s.assertEqual(r["msg_id"], 50); db.done(50, None); db.rest(5); s.assertIsNone(db.claim(2, C.LIMIT))
         s.assertTrue(700 < float(new(1).get("small_at")) - time.time() < 1681)
 
+    def snooze_run(s, ids, stop_in, during, premium_file=True):
+        """מפעיל הפסקה באמצע קובץ, ומחזיר כמה חלקים עברו בזמן ההפסקה."""
+        w, db = s.paced(small=0 if premium_file else 6, big=1 if premium_file else 0)
+        w.src = {1: "BIG1"} if premium_file else {i: "s%d" % i for i in range(1, 7)}
+        db.put("running", 1); me = ids[0]; seen = {"download": 0, "upload": 0, "starts": 0}
+        class Parts(Fake):
+            async def steps(t, phase, p):
+                for _ in range(20):
+                    await p.gate(); await asyncio.sleep(.004); seen[phase] += t.id == me; p((C.LIMIT + 1) // 20 if premium_file else 50)
+            async def download(t, m, path, p): path.write_text("x"); await t.steps("download", p)
+            async def upload(t, path, name, p):
+                seen["starts"] += t.id == me; assert path.exists(); await t.steps("upload", p); w.who.append((t.id, name)); return name
+        async def main():
+            rs = {}
+            for i in ids: db.add_account(i, "a", 0); rs[i] = Runner(db, i, Parts(w, i), T)
+            ts = [asyncio.ensure_future(r.run()) for r in rs.values()] + [asyncio.ensure_future(scanner(db, rs, T))]
+            end = time.time() + 5
+            while seen[stop_in] < 5 and time.time() < end: await asyncio.sleep(.002)
+            db.acc(me, snooze=time.time() + 1); await asyncio.sleep(.05); a = dict(seen); w.before = len(w.dst)
+            await asyncio.sleep(.6); s.assertEqual(seen, a); s.assertEqual(db.one("SELECT state FROM accounts WHERE id=?", me)["state"], "snoozed")
+            s.assertIn("הפסקה עד", bot.acc_line(db.one("SELECT * FROM accounts WHERE id=?", me)))
+            during(db, w)
+            end = time.time() + 5
+            while (db.stats()["pending"][0] or db.stats()["working"][0]) and time.time() < end: await asyncio.sleep(.01)
+            for t in ts: t.cancel()
+            await asyncio.gather(*ts, return_exceptions=True)
+        asyncio.run(main()); s.assertEqual(list(C.TMP.iterdir()), []); return seen, db, w
+
+    def test_snooze_download_continues_in_place(s):
+        seen, db, w = s.snooze_run((100,), "download", lambda db, w: s.assertEqual(len(list(C.TMP.iterdir())), 1))
+        s.assertEqual((seen["download"], seen["starts"]), (20, 1)); s.assertEqual(len(w.dst), 1)
+
+    def test_snooze_upload_restarts_from_disk(s):
+        seen, db, w = s.snooze_run((100,), "upload", lambda db, w: s.assertEqual(len(w.dst), 0))
+        s.assertEqual((seen["download"], seen["starts"]), (20, 2)); s.assertEqual(len(w.dst), 1)
+
+    def test_snooze_does_not_block_others(s):
+        def during(db, w): s.assertGreater(len(w.dst), w.before); s.assertNotIn(1, [i for i, _ in w.who])
+        _, db, w = s.snooze_run((1, 2, 3), "download", during, premium_file=False)
+        s.assertEqual(sorted(w.dst.values()), sorted(w.src.values()))
+
+    def test_snooze_real_transfer_code(s):
+        """הקוד האמיתי של ההורדה וההעלאה, מול לקוח מדומה: תוכן זהה, בלי בקשות בזמן ההפסקה."""
+        from app import tg
+        from telethon.tl import types
+        data = os.urandom(30 * C.PART + 77); reqs, parts = [], {}
+        class Cl:
+            def iter_download(c, doc, offset, **k):
+                async def g(): reqs.append("d"); await asyncio.sleep(.005); yield data[offset:offset + C.PART]
+                return g()
+            async def __call__(c, r): reqs.append("u"); await asyncio.sleep(.005); parts.setdefault(r.file_id, {})[r.file_part] = r.bytes; return True
+        a = tg.Account.__new__(tg.Account); a.client = Cl()
+        m = NS(id=1, media=NS(document=NS(size=len(data)))); db = new(1); db.add_account(1, "a", 0); r = Runner(db, 1, a, T); path = C.TMP / "1.part"
+        async def freeze(n):
+            while len(reqs) < n: await asyncio.sleep(.001)
+            db.acc(1, snooze=time.time() + .5); await asyncio.sleep(.05); k = len(reqs); await asyncio.sleep(.35); s.assertEqual(len(reqs), k)
+        async def main():
+            f = asyncio.ensure_future(freeze(8)); await a.download(m, path, r.meter("download", len(data))); await f
+            s.assertEqual((path.read_bytes() == data, len(reqs)), (True, 31)); reqs.clear()
+            f = asyncio.ensure_future(freeze(8))
+            with s.assertRaises(Paused): await a.upload(path, "n", r.meter("upload", len(data)))
+            await f; await r.hold(); h = await a.upload(path, "n", r.meter("upload", len(data)))
+            s.assertEqual(b"".join(parts[h.id][i] for i in range(31)), data)
+        asyncio.run(main()); path.unlink()
+
+    def test_snooze_ended_early_survives_restart_and_old_db(s):
+        db = new(1); db.add_account(1, "a", 1); db.acc(1, snooze=time.time() + 99); s.assertTrue(new(1).snoozed(1)); db.recover(); s.assertTrue(db.snoozed(1))
+        b = bot.Bot(lambda m, **k: {"message_id": 7}, db); s.assertIn("בהפסקה עד", bot.home(db)[0]); s.assertIn("snz:1", str(bot.home(db)[1]))
+        b.press(1, 7, "snzs:1:90"); s.assertAlmostEqual(db.snoozed(1) - time.time(), 5400, delta=5); b.press(1, 7, "snzs:1:0"); s.assertFalse(db.snoozed(1))
+        db.x("ALTER TABLE accounts DROP COLUMN snooze"); s.assertEqual(new(1).snoozed(1), 0); new(1).acc(1, snooze=5)
+
     def test_no_leftovers(s):
         import signal, subprocess
         class Slow(Fake):
@@ -157,7 +228,7 @@ class Tests(unittest.TestCase):
         b.update(msg(1, "/start")); s.assertIn("פרטי", calls[-1][1]["text"])
         b.update(cb(1, "stop2")); s.assertTrue(db.running)
         b.update(msg(me, "/start"))
-        for d in "home where accs acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 acc:404 stop home".split():
+        for d in "home where accs acc:5 errs set pace set lim:small:-5 lim:small:5 lim:big:1 lim:big:-1 order set retry pause:5 resume:5 rm:5 snz:5 snzs:5:20 snzs:5:0 snz:404 acc:404 stop home".split():
             b.update(cb(me, d)); s.assertTrue(db.running, d); b.tick()
         s.assertTrue(all("<x>" not in k.get("text", "") for _, k in calls))
         for _, k in calls:

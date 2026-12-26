@@ -99,6 +99,9 @@ def acc_line(a):
         return "⏳ טלגרם ביקשה המתנה, ממשיך בעוד %s" % span((a["until"] or 0) - time.time())
     if s == "ready" and a["detail"]:
         return "🟢 מחובר · %s%s" % (esc(a["detail"]), " עד " + clock(a["until"]) if a["until"] else "")
+    if s == "snoozed":
+        t = "⏱ הפסקה עד %s, ואז ממשיך לבד" % clock(a["until"] or 0)
+        return t + ("\n📄 %s באמצע, ימשיך אחרי ההפסקה" % esc(a["file"][:80]) if a["file"] else "")
     return {"connecting": "🔌 מתחבר", "ready": "🟢 מחובר ופנוי", "paused": "⏸ מושהה",
             "loggedout": "🔴 התנתק, צריך לחבר מחדש",
             "noaccess": "⚠️ " + esc(a["detail"] or "") + "\nנבדק שוב כל דקה",
@@ -155,9 +158,15 @@ def home(db):
     big = db.one("SELECT COUNT(*) n FROM files WHERE status='pending' AND size>?", C.LIMIT)["n"]
     if big and not any(a["premium"] for a in accs):
         L.append("⚠️ %d קבצים מעל 2GB מחכים לחשבון Premium" % big)
+    for a in accs:
+        if db.snoozed(a["id"]):
+            L.append("⏱ %s בהפסקה עד %s" % (name(a), clock(a["snooze"])))
+    prem = [a for a in accs if a["premium"]]
     kb = [[btn("⏹ עצור", "stop") if on else btn("▶️ התחל גיבוי", "go")],
           [btn("📍 איפה כל חשבון", "where"), btn("👥 חשבונות", "accs")],
           [btn("➕ הוסף חשבון", "add"), btn("⚙️ הגדרות", "set")]]
+    if len(prem) == 1:
+        kb.insert(1, [btn("⏱ הפסקה זמנית לפרימיום", "snz:%d" % prem[0]["id"])])
     if s["failed"][0]:
         kb.append([btn("⚠️ שגיאות (%d)" % s["failed"][0], "errs")])
     return "\n".join(L), kb
@@ -177,7 +186,8 @@ def where(db):
 def accounts(db):
     accs = db.all("SELECT * FROM accounts ORDER BY id")
     have = {a["id"] for a in accs}
-    icon = {"working": "🟢", "ready": "🟢", "flood": "⏳", "paused": "⏸", "loggedout": "🔴", "noaccess": "⚠️"}
+    icon = {"working": "🟢", "ready": "🟢", "flood": "⏳", "paused": "⏸", "loggedout": "🔴", "noaccess": "⚠️",
+            "snoozed": "⏱"}
     kb = [[btn("%s %s" % (icon.get(a["state"], "🔌"), a["name"]), "acc:%d" % a["id"])] for a in accs]
     L = ["<b>חשבונות</b>", "כל חשבון נוסף מצטרף לעבודה מיד."]
     miss = [i for i in C.MANAGERS if i not in have]
@@ -197,9 +207,24 @@ def account(db, id):
         kb.append([{"text": "ערוץ המקור", "url": C.SOURCE_LINK}, {"text": "ערוץ הגיבוי", "url": C.BACKUP_LINK}])
     if a["state"] == "loggedout":
         kb.append([btn("🔌 חבר מחדש", "add")])
+    kb.append([btn("⏱ הפסקה זמנית", "snz:%d" % id)])
     kb.append([btn("⏸ השהה חשבון", "pause:%d" % id) if a["want"] == "on" else btn("▶️ המשך", "resume:%d" % id),
                btn("🗑 הסר", "rm:%d" % id)])
     return t, kb + [[btn("‹ חזרה", "accs")]]
+
+
+def snooze(db, id):
+    a = db.one("SELECT * FROM accounts WHERE id=?", id)
+    if not a:
+        return accounts(db)
+    until = db.snoozed(id)
+    b = lambda t, m: btn(t, "snzs:%d:%d" % (id, m))
+    kb = [[b("20 דקות", 20), b("30 דקות", 30), b("40 דקות", 40)], [b("שעה", 60), b("שעה וחצי", 90), b("שעתיים", 120)]]
+    if until:
+        kb.insert(0, [b("▶️ המשך עכשיו", 0)])
+    return ("<b>הפסקה זמנית</b> · %s\n\n%s" % (name(a), "⏱ בהפסקה עד <b>%s</b>. אפשר לבחור זמן חדש, מעכשיו." % clock(until)
+            if until else "לכמה זמן לעצור? העצירה מיידית, וכשהזמן עובר החשבון ממשיך לבד."),
+            kb + [[btn("‹ לחשבון", "acc:%d" % id)], BACK])
 
 
 def errs(db):
@@ -238,7 +263,7 @@ class Bot:
     def view(self, scr):
         k, _, a = scr.partition(":")
         fn = {"home": home, "where": where, "accs": accounts, "errs": errs, "set": settings}.get(k)
-        return fn(self.db) if fn else account(self.db, int(a))
+        return fn(self.db) if fn else (snooze if k == "snz" else account)(self.db, int(a))
 
     def show(self, chat, mid, scr, page=None):
         text, kb = page or self.view(scr)
@@ -283,7 +308,7 @@ class Bot:
     def press(self, chat, mid, data):
         db, (k, _, a) = self.db, data.partition(":")
         note = None
-        if k in ("home", "where", "accs", "errs", "set", "acc"):
+        if k in ("home", "where", "accs", "errs", "set", "acc", "snz"):
             self.show(chat, mid, data)
         elif k == "go":
             db.put("running", 1)
@@ -312,6 +337,12 @@ class Bot:
         elif k in ("pause", "resume"):
             db.acc(int(a), want="paused" if k == "pause" else "on")
             self.show(chat, mid, "acc:" + a)
+        elif k == "snzs":
+            id, _, m = a.partition(":")
+            m = max(0, min(720, int(m)))
+            db.acc(int(id), snooze=time.time() + m * 60 if m else 0)
+            note = "הפסקה ל-%d דקות" % m if m else "ממשיך"
+            self.show(chat, mid, "snz:" + id)
         elif k == "rm":
             self.show(chat, mid, None, (
                 "<b>להסיר את החשבון?</b>\n\nהוא יסיים את הקובץ הנוכחי ויתנתק. שאר החשבונות ממשיכים.",
@@ -341,7 +372,7 @@ class Bot:
             for chat, v in list(self.live.items()):
                 if time.time() > v[2]:
                     del self.live[chat]
-                elif v[1] in ("home", "where") or v[1].startswith("acc:"):
+                elif v[1] in ("home", "where") or v[1].startswith(("acc:", "snz:")):
                     page = self.view(v[1])
                     if page != v[3]:
                         self.show(chat, v[0], v[1])

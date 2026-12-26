@@ -22,3 +22,11 @@ class NoSpace(Exception):
 
 class Rejected(Exception):
     """טלגרם דחתה את הבקשה, היא בוודאות לא בוצעה."""
+
+
+class Paused(Exception):
+    """הופעלה הפסקה זמנית באמצע העלאה."""
+
+
+class Removed(Exception):
+    """החשבון הוסר בזמן הפסקה זמנית."""

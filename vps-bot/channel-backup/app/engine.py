@@ -6,7 +6,7 @@ import shutil
 import time
 
 from . import config as C
-from .errors import Flood, LoggedOut, Net, NoAccess, NoSpace, Rejected
+from .errors import Flood, LoggedOut, Net, NoAccess, NoSpace, Paused, Rejected, Removed
 
 log = logging.getLogger("engine")
 
@@ -48,7 +48,29 @@ class Runner:
                 st["speed"] = cur if not st["speed"] else st["speed"] * .6 + cur * .4
                 st["t"], st["b"] = now, st["pos"]
                 self.db.acc(self.id, pos=st["pos"], speed=st["speed"])
+
+        async def gate():
+            """לפני כל חלק. הורדה מחכה וממשיכה מאותה נקודה. העלאה נעצרת, כי טלגרם לא שומרת חלקים לאורך זמן."""
+            if phase == "upload":
+                if st["pos"] < total * .9 and self.db.snoozed(self.id):
+                    raise Paused()
+            else:
+                await self.hold()
+        progress.gate = gate
         return progress
+
+    async def hold(self):
+        """הפסקה זמנית באמצע קובץ. הקובץ נשאר בדיסק עד שהזמן עובר."""
+        until = self.db.snoozed(self.id)
+        if not until:
+            return
+        while until:
+            if self.want() == "remove":
+                raise Removed()
+            self.state("snoozed", None, until, speed=0)
+            await asyncio.sleep(self.tick)
+            until = self.db.snoozed(self.id)
+        self.state("working")
 
     async def run(self):
         while True:
@@ -71,6 +93,11 @@ class Runner:
                     self.idle("ready")
                 if want == "paused" or not self.db.running:
                     self.idle("paused" if want == "paused" else "ready")
+                    await asyncio.sleep(self.tick)
+                    continue
+                until = self.db.snoozed(self.id)
+                if until:
+                    self.idle("snoozed", None, until)
                     await asyncio.sleep(self.tick)
                     continue
                 row = self.db.claim(self.id, self.limit, self.premium)
@@ -135,6 +162,8 @@ class Runner:
             maybe = self.db.one("SELECT verify_from v FROM files WHERE msg_id=?", id)["v"] is not None
             self.db.release(id, 30 * self.tick if maybe else 0, str(e))
             raise
+        except Removed:
+            self.db.release(id)
         except asyncio.CancelledError:
             self.db.release(id)
             raise
@@ -161,7 +190,13 @@ class Runner:
         path = C.TMP / ("%d.part" % id)
         try:
             await tg.download(m, path, self.meter("download", row["size"]))
-            handle = await tg.upload(path, row["name"], self.meter("upload", row["size"]))
+            while True:
+                await self.hold()
+                try:
+                    handle = await tg.upload(path, row["name"], self.meter("upload", row["size"]))
+                    break
+                except Paused:
+                    pass
             path.unlink()
             media = await tg.build_media(m, handle)
         finally:
