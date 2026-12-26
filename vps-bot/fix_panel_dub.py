@@ -7,13 +7,13 @@ import shutil, sys
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 P = args[0] if args else "/opt/zovex-bot/admin.html"
 mode = next((a for a in sys.argv[1:] if a.startswith("--")), "")
-VER = "[dub.2]"
+VER = "[dub.3]"
 TAG = "<!-- [dub] -->"
 END = "<!-- [/dub] -->"
 NEED = ['id="f_kind"', 'id="f_series"', 'id="f_title"', 'id="f_slug"', 'id="seriesFields"', "function saveItem", "function startEdit"]
 ADD = TAG + r'''
 <script>
-/* [dub.2] הכלל זהה ל-src/components/home/dubs.js באתר (test-panel-dub.mjs משווה ביניהם) */
+/* [dub.3] הכלל זהה ל-src/components/home/dubs.js באתר (test-panel-dub.mjs משווה ביניהם) */
 const _DUB_L="[א-ת]", _DUB_SUF=" מדובב לעברית", _DUB_SLUG="-hebrew-dubbed";
 const _DUB_RE=new RegExp(`(?<!${_DUB_L})(?:ב?דיבוב(?:\\s+(?:ל|ב)?עברי(?:ת)?)|מדובב(?:ת|ים)?(?:\\s+(?:ל|ב)?עברית)?)(?!${_DUB_L})`,"g");
 const _DUB_SUB=new RegExp(`(?<!${_DUB_L})(?:(?:לא|כולל)\\s+)?(?:מתורגמ?ת?|מתורגם|תרגום\\s+מובנה)(?:\\s+(?:ל|ב)?עברית)?(?!${_DUB_L})`,"g");
@@ -68,7 +68,8 @@ function dubShow(){
   let t="";
   if(named){
     const m=dubMate(), other=_dubOn?"מתורגמת":"מדובבת";
-    if(m&&m.ok) t='<span style="color:#0a8f5a">✅ יתחבר ל«'+_dubEsc(m.name)+'» — באתר יופיע בורר מתורגם / מדובב</span>';
+    if(m&&m.ok) t='<span style="color:#0a8f5a">✅ יתחבר ל«'+_dubEsc(m.name)+'» — באתר יופיע בורר מתורגם / מדובב</span>'+
+      (_dubOn&&_dubSer()?'<br><span class="muted">יישמר בשם «'+_dubEsc(_dubEl("f_series").value.trim())+'»</span>':"");
     else if(m) t='<span style="color:#b26a00">⚠️ יש «'+_dubEsc(m.name)+'», אבל '+m.why+' ולכן לא יתחבר</span>';
     else if(_dubOn) t='<span style="color:#b26a00">אין עדיין גרסה '+other+' באתר. יוצג לבד, ויתחבר כשתוסיף אותה</span>';
     if(_dubMoved&&_dubSelf()&&_dubSer()) t+='<br><span class="muted">רק הפרק הזה עובר גרסה. לכל הסדרה: ניהול ← ✏️ שם</span>';
@@ -76,6 +77,12 @@ function dubShow(){
   h.innerHTML=t;
 }
 function _dubNext(name,season){ return 1+Math.max(0,..._dubList().filter(m=>m.series_name===name&&(m.season_number||1)==season).map(m=>m.episode_number||0)); }
+/* החיפוש מעל הרשימה מסנן אותה, ואז השם אולי לא נמצא בה — מוסיפים אותו לפני הבחירה */
+function _dubExisting(n){
+  const sel=_dubEl("f_existing");
+  if(n&&![...sel.options].some(o=>o.value===n)){ const o=document.createElement("option"); o.value=n; o.textContent=n; sel.insertBefore(o,sel.options[1]||null); }
+  sel.value=n;
+}
 /* מעדכן את הטופס לגרסה שנבחרה. בטוח להפעלה חוזרת: פעם שנייה לא משנה כלום */
 function dubApply(on){
   _dubOn=on;
@@ -94,7 +101,8 @@ function dubApply(on){
       else if(!on&&s.endsWith(_DUB_SLUG)&&!busy(s.slice(0,-_DUB_SLUG.length))) slug.value=s.slice(0,-_DUB_SLUG.length);
     }
     if(ser){
-      _dubEl("f_existing").value=known||"";
+      /* אין עדיין סדרה מדובבת באתר: הרשימה נשארת על הסדרה שנבחרה. קפיצה ל"סדרה חדשה" נראתה כאילו הבחירה לא נקלטה */
+      _dubExisting(known||dubSeries(old,!on)||"");
       const ep=_dubEl("f_episode"), se=parseInt(_dubEl("f_season").value)||1;
       if(!_dubSelf()&&ep.value&&Number(ep.value)===_dubNext(old,se)) ep.value=_dubNext(now,se);
     }

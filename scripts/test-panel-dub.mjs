@@ -76,6 +76,17 @@ if (await p.locator("#dupHint").count()) {
   check("אחרי הלחיצה: אין אזהרה, הפרק נשאר 1", !(await dup()).includes("כבר קיים") && await val("f_episode") === "1" && await val("f_series") === "הארי פוטר מדובב לעברית", await dup());
 }
 await p.evaluate(() => openAdd());
+// בחירה מהרשימה כשמדובב כבר מסומן ואין עדיין סדרה מדובבת, בלחיצות אמיתיות
+if (await p.locator("#zvsel_f_existing").count()) {
+  const choose = async (id, t) => { await p.click("#zvsel_" + id); await p.locator(".zv-pop .it", { hasText: t }).first().click(); await p.waitForTimeout(80); };
+  await p.click("#tab-add"); await p.evaluate(() => openAdd()); await choose("f_kind", "פרק בסדרה"); await dub();
+  if (await p.locator("#f_existing_q").count()) await p.fill("#f_existing_q", "פוטר");
+  await choose("f_existing", "הארי פוטר");
+  check("הבחירה נשארת על הסדרה ולא קופצת ל'סדרה חדשה'", (await p.textContent("#zvsel_f_existing")).trim() === "הארי פוטר" && await val("f_series") === "הארי פוטר מדובב לעברית" && await val("f_episode") === "1", await p.textContent("#zvsel_f_existing"));
+  if (shot) await p.screenshot({ path: shot.replace(".png", "-pick.png") });
+  await sub(); check("חזרה לרגיל: הסדרה עדיין נבחרת", await val("f_existing") === "הארי פוטר" && await val("f_series") === "הארי פוטר" && await val("f_slug") === "hp");
+  await p.evaluate(() => openAdd());
+}
 // סדרה קיימת → מדובב
 await p.selectOption("#f_kind", "series", { force: true }); await p.selectOption("#f_existing", "הארי פוטר", { force: true });
 check("סדרה: פרק הבא של המקור", await val("f_episode") === "3");
