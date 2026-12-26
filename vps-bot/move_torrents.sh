@@ -2,7 +2,7 @@
 # ZOVEX · העברת הטורנטים (qBittorrent + הקבצים) לשרת אחר. האתר נשאר כאן, באותה כתובת.
 #
 # מריצים בשרת ההזרמה, כ-root:
-#   sudo ZOVEX_REF=<SHA> bash move_torrents.sh              # בדיקה → העתקה → החלפה (שואל לפני)
+#   sudo bash move_torrents.sh                              # בדיקה → העתקה → החלפה (שואל לפני)
 #   sudo bash move_torrents.sh --status                     # מה המצב
 #   sudo bash move_torrents.sh --rollback                   # חזרה לשרת הזה
 #   sudo bash move_torrents.sh --cleanup                    # מחיקת העותק הישן כאן (שואל לפני)
@@ -220,7 +220,8 @@ ProtectSystem=strict
 WantedBy=multi-user.target
 U
 E
-T=$(mktemp); curl -fsSL "$RAW/qbt_remote_files.py" -o "$T" && python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$T" || die "הורדת שרת הקבצים נכשלה"
+T=$(mktemp); HERE=$(cd "$(dirname "$0")" && pwd)/qbt_remote_files.py      # ליד הסקריפט, ואם אין — מגיטהאב
+if [ -f "$HERE" ]; then cp "$HERE" "$T"; else curl -fsSL "$RAW/qbt_remote_files.py" -o "$T"; fi && python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$T" || die "הורדת שרת הקבצים נכשלה"
 R "mkdir -p /usr/local/lib/zovex-torrents"
 ssh "${SSHO[@]}" -p "$SPORT" "$SUSER@$HOST" "$SUDO tee /usr/local/lib/zovex-torrents/qbt_remote_files.py >/dev/null" < "$T" 9>&-; rm -f "$T"
 R "chmod -R a+rX /usr/local/lib/zovex-torrents; systemctl daemon-reload; systemctl enable $FILES >/dev/null 2>&1; systemctl restart $FILES"
@@ -363,5 +364,5 @@ LP=$(qapi 8080 port 2>/dev/null)
 ssh "${SSHO[@]}" -p "$SPORT" -O exit "$SUSER@$HOST" >/dev/null 2>&1
 echo
 echo "✅ הטורנטים עברו. הדף באותה כתובת: https://$SN/torrent/"
-echo "   הקבצים כאן עוד לא נמחקו. בדוק יום-יומיים, ואז לפינוי המקום הרץ את אותה פקודה עם --cleanup"
-echo "   לחזרה אחורה: --rollback"
+echo "   הקבצים כאן עוד לא נמחקו. בדוק יום-יומיים, ואז לפינוי המקום הרץ: sudo bash $0 --cleanup"
+echo "   לחזרה אחורה: sudo bash $0 --rollback"
