@@ -352,7 +352,7 @@ chmod 644 "$SNIP"
 nginx -t >/dev/null 2>&1 || { nginx -t; fail "הגדרת nginx לא תקינה"; }
 nginx -s reload; sleep 1
 [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$LFP/files/")" = 200 ] || fail "הקבצים לא נגישים דרך המנהרה"
-SN=$(grep -hoE '^\s*server_name\s+[^;_ ]+' /etc/nginx/sites-enabled/* 2>/dev/null | awk '{print $2}' | head -1); SN=${SN:-zovex.duckdns.org}
+SN=zovex.duckdns.org
 for u in /torrent/=200 /files/=200 /qbt-api/api/v2/app/version=403; do
   c=$(curl -sk -m 20 -o /dev/null -w '%{http_code}' --resolve "$SN:443:127.0.0.1" "https://$SN${u%=*}")
   [ "$c" = "${u#*=}" ] || { [ "$u" = /files/=200 ] && [ "$c" = 401 ]; } || fail "${u%=*} החזיר $c דרך האתר"; done
