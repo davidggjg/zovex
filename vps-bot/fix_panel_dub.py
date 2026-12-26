@@ -7,13 +7,13 @@ import shutil, sys
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 P = args[0] if args else "/opt/zovex-bot/admin.html"
 mode = next((a for a in sys.argv[1:] if a.startswith("--")), "")
-VER = "[dub.1]"
+VER = "[dub.2]"
 TAG = "<!-- [dub] -->"
 END = "<!-- [/dub] -->"
-NEED = ['id="f_kind"', 'id="f_series"', 'id="f_title"', 'id="f_slug"', "function saveItem", "function startEdit"]
+NEED = ['id="f_kind"', 'id="f_series"', 'id="f_title"', 'id="f_slug"', 'id="seriesFields"', "function saveItem", "function startEdit"]
 ADD = TAG + r'''
 <script>
-/* [dub.1] הכלל זהה ל-src/components/home/dubs.js באתר (test-panel-dub.mjs משווה ביניהם) */
+/* [dub.2] הכלל זהה ל-src/components/home/dubs.js באתר (test-panel-dub.mjs משווה ביניהם) */
 const _DUB_L="[א-ת]", _DUB_SUF=" מדובב לעברית", _DUB_SLUG="-hebrew-dubbed";
 const _DUB_RE=new RegExp(`(?<!${_DUB_L})(?:ב?דיבוב(?:\\s+(?:ל|ב)?עברי(?:ת)?)|מדובב(?:ת|ים)?(?:\\s+(?:ל|ב)?עברית)?)(?!${_DUB_L})`,"g");
 const _DUB_SUB=new RegExp(`(?<!${_DUB_L})(?:(?:לא|כולל)\\s+)?(?:מתורגמ?ת?|מתורגם|תרגום\\s+מובנה)(?:\\s+(?:ל|ב)?עברית)?(?!${_DUB_L})`,"g");
@@ -26,7 +26,7 @@ function dubBase(n){ return String(n||"").replace(_DUB_RE," ").replace(/[\u{1F1E
 function _dubYear(m){ return Number(String(m.year||"").slice(0,4))||0; }
 function _dubTm(m){ const n=Number(m.tmdb_id); return n>0?n:0; }
 
-let _dubOn=false, _dubMoved=false;
+let _dubOn=false, _dubMoved=false, _dubSkip=false;
 const _dubEl=id=>document.getElementById(id);
 const _dubSer=()=>_dubEl("f_kind").value==="series";
 const _dubList=()=>(typeof movies!=="undefined"&&Array.isArray(movies))?movies:[];
@@ -54,10 +54,16 @@ function dubMate(){
   if(hit) return {ok:true,name:hit.title};
   return same.length?{ok:false,name:same[0].title,why:tm&&_dubTm(same[0])?"מזהה TMDB שונה":"השנה שונה ("+_dubYear(same[0])+")"}:null;
 }
+function _dubPaint(b,on){                 /* ✓ ומילוי רק בנבחר; השני רק מסגרת, כדי שלא ייראה כאילו הוא הנבחר */
+  const t=b.dataset.t; b.setAttribute("aria-pressed",on); b.textContent=(on?"✓ ":"")+t;
+  b.style.cssText="flex:1;border-radius:10px;padding:10px;font-weight:700;box-shadow:none;border:1.5px solid "+(on?"#0071e3":"#c7c7cc")+
+    ";background:"+(on?"#0071e3":"transparent")+";color:"+(on?"#fff":"#6e6e73");
+}
+const _DUB_BTNS=(fn)=>[["0","מתורגם / רגיל"],["1","מדובב"]].map(([v,t])=>'<button type="button" data-v="'+v+'" data-t="'+t+'" onclick="'+fn+'('+(v==="1")+')"></button>').join("");
 function dubShow(){
   const box=_dubEl("dubBox"); if(!box) return;
   box.querySelectorAll("button").forEach(b=>{ const on=(b.dataset.v==="1")===_dubOn;
-    b.setAttribute("aria-pressed",on); b.style.background=on?"#0071e3":"#e9e9ee"; b.style.color=on?"#fff":"#333"; });
+    _dubPaint(b,on); });
   const h=_dubEl("dubHint"), named=(_dubSer()?_dubEl("f_series"):_dubEl("f_title")).value.trim();
   let t="";
   if(named){
@@ -102,19 +108,67 @@ function _dubSync(keep){                 /* keep: בחירה שכבר נעשתה
   const n=(_dubSer()?_dubEl("f_series"):_dubEl("f_title")).value;
   dubApply(dubIs(n)||(!!keep&&_dubOn));
 }
-/* העלאות: כל פרקי הסדרה שממתינים נכנסים כגרסה מדובבת */
+/* אזהרת הכפילות של הטופס: אם זה אותו פרק/סרט שכבר קיים כרגיל — כפתור אחד הופך אותו לדיבוב שלו */
+function _dubDupUi(d){
+  const h=_dubEl("dupHint"), t=_dubEl("tmdbRes"), vid=_dubEl("f_video").value.trim();
+  /* mousedown: יציאה משדה מציירת את האזהרה מחדש, ו-click על כפתור שהוחלף הולך לאיבוד */
+  if(h&&!_dubOn&&!_dubEl("dubFromDup")&&h.firstChild&&d.some(x=>!(vid&&x.m.video_url===vid)))
+    h.insertAdjacentHTML("beforeend",'<button type="button" id="dubFromDup" onmousedown="event.preventDefault();dubPick(true)" onclick="dubPick(true)" style="width:100%;margin-top:8px">🎙 זה הדיבוב שלו — העבר למדובב</button>');
+  /* התיבה שליד חיפוש TMDB: מה שקיים בגרסה השנייה הוא הזוג, לא כפילות */
+  const x=typeof _zvTmdb!=="undefined"&&_zvTmdb, box=t&&t.querySelector('div[style*="fff4e5"]');
+  if(box&&x) box.style.display=_dubList().some(m=>m.tmdb_id&&String(m.tmdb_id)===String(x.id)&&dubIs(m.series_name||m.title)===_dubOn)?"":"none";
+}
+/* העלאות: מכניס פרקים ממתינים כגרסה המדובבת של src. פוסטר, תקציר וקטגוריה — מהסדרה שכבר באתר */
+async function _dubAddTo(name,src){
+  const to=dubSeries(src,true)||dubBase(src)+_DUB_SUF, L=_dubList();
+  const own=L.filter(m=>m.series_name===to), reg=L.filter(m=>m.series_name===dubSeries(src,false));
+  const get=k=>((own.find(m=>m[k])||reg.find(m=>m[k]))||{})[k];
+  let slug=(own.find(m=>m.custom_slug)||{}).custom_slug||null;
+  if(!slug&&!own.length){ const s=(reg.find(m=>m.custom_slug)||{}).custom_slug; if(s&&!L.some(m=>m.custom_slug===s+_DUB_SLUG)) slug=s+_DUB_SLUG; }
+  const ups=_uploads.filter(u=>((u.media_kind==="tv")||!!u.series_name)&&(u.series_name||u.title||"סדרה")===name);
+  const items=ups.map(u=>{ const vid=(u.video_url||"").trim(), info=extractVideoInfo(vid);
+    return { id:crypto.randomUUID(), created_date:new Date().toISOString(), title:to, year:get("year")||(u.year?parseInt(u.year):null),
+      category:get("category")||u.category||"סדרות", description:get("description")||u.description||"",
+      type:info.type, video_id:info.video_id, video_url:vid, thumbnail_url:get("thumbnail_url")||u.thumbnail_url||"",
+      custom_slug:slug, series_name:to, season_number:u.season_number||1, episode_number:u.episode_number||null, episode_title:"" }; });
+  if(!items.length||!(await mutate({upsert:items}))) return 0;
+  try{ await fetch("/uploads/clear",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({password:PASS, channel_msg_ids:ups.map(u=>u.channel_msg_id).filter(x=>x!=null)})}); }catch{}
+  await loadUploads();
+  alert(`נוספו ${items.length} פרקים → «${to}» ✓`);
+  return items.length;
+}
 async function addSeriesDub(gi){
   const name=_serGroups[gi]; if(!name) return;
-  const to=dubSeries(name,true)||dubBase(name)+_DUB_SUF, src=dubSeries(name,false);
-  const orig=_dubList().find(m=>m.series_name===src&&m.thumbnail_url)||{};
-  const list=_uploads, mine=list.filter(u=>((u.media_kind==="tv")||!!u.series_name)&&(u.series_name||u.title||"סדרה")===name);
-  const back=mine.map(u=>({...u}));
-  mine.forEach(u=>{ if(!u.title||dubKey(u.title)===dubKey(name)) u.title=to; u.series_name=to;
-    if(!u.thumbnail_url) u.thumbnail_url=orig.thumbnail_url||""; if(!u.description) u.description=orig.description||"";
-    if(!u.category&&orig.category) u.category=orig.category; });
-  _serGroups[gi]=to;
-  try{ await addSeriesUploads(gi); }
-  finally{ if(_uploads===list){ mine.forEach((u,i)=>{ Object.keys(u).forEach(k=>delete u[k]); Object.assign(u,back[i]); }); _serGroups[gi]=name; } }
+  if(window.__zvSmartUploads){ await addSeriesUploads(gi); dubDialog(true); return; }
+  const q=`להוסיף את הפרקים של «${name}» כגרסה מדובבת?`;
+  if(await (window.zvConfirm?zvConfirm(q):confirm(q))) await _dubAddTo(name,name);
+}
+/* חלון ההעלאות החכמות: בורר גרסה, רגיל כברירת מחדל */
+function dubDialog(on){
+  const ov=[...document.querySelectorAll(".zvov")].pop(); if(!ov) return;
+  ov._dub=on;
+  ov.querySelectorAll(".dubDlg button").forEach(b=>_dubPaint(b,(b.dataset.v==="1")===on));
+  const cards=[...ov.querySelectorAll('[data-k="ex"] .zvcard')], nm=c=>c.querySelector(".n").textContent;
+  const pair=c=>cards.some(o=>o!==c&&dubIs(nm(o))!==dubIs(nm(c))&&dubKey(nm(o))===dubKey(nm(c)));
+  /* רגיל: רק סדרות רגילות. מדובב: כל סדרה פעם אחת, והלחיצה מכניסה לגרסה המדובבת שלה */
+  cards.forEach(c=>{ c.style.display=dubIs(nm(c))&&(!on||pair(c))?"none":""; });
+  const sec=ov.querySelector(".zvsec"); if(sec&&cards.length) sec.textContent=on?"הדיבוב של איזו סדרה?":"נראה שזו הסדרה שכבר באתר";
+}
+function _dubDialogInit(name){
+  const ov=[...document.querySelectorAll(".zvov")].pop(); if(!ov||ov._dub!==undefined) return;
+  const d=document.createElement("div"); d.className="dubDlg"; d.style.cssText="display:flex;gap:8px;margin-bottom:6px";
+  d.innerHTML=_DUB_BTNS("dubDialog"); ov.querySelector(".zvsub").after(d);
+  ov.addEventListener("click",async e=>{                    /* capture: לפני הלחיצה המקורית של החלון */
+    if(!ov._dub) return;
+    const c=e.target.closest('[data-k="ex"] .zvcard');
+    if(c){ e.stopPropagation(); e.preventDefault(); ov.querySelectorAll("button").forEach(b=>b.disabled=true);
+      if(await _dubAddTo(name,c.querySelector(".n").textContent)) ov.remove();
+      else ov.querySelectorAll("button").forEach(b=>b.disabled=false);
+      return; }
+    if(e.target.closest("#zvNew")){ const i=ov.querySelector("#zvName"); if(i.value.trim()&&!dubIs(i.value)) i.value=dubSeries(i.value,true)||dubBase(i.value)+_DUB_SUF; }
+  },true);
+  dubDialog(dubIs(name));
 }
 function _dubUploadButtons(){
   document.querySelectorAll('[onclick^="addSeriesUploads("]').forEach(b=>{
@@ -122,14 +176,17 @@ function _dubUploadButtons(){
     const gi=parseInt(b.getAttribute("onclick").replace(/\D+/,"")); if(isNaN(gi)||dubIs(_serGroups[gi])) return;
     const n=b.cloneNode(false); n.className=b.className+" dubUp"; n.removeAttribute("id"); n.style.background="#5e5ce6";
     n.setAttribute("onclick","addSeriesDub("+gi+")"); n.textContent="🎙 הוסף כמדובב"; b.after(n);
+    /* התווית "נראה כמו" לא מציעה מדובב להעלאה רגילה */
+    const chip=b.closest(".head")?.querySelector(".zvchip"), c=window.zvSeriesCandidates&&zvSeriesCandidates(_serGroups[gi]);
+    if(chip&&c&&c[0]&&dubIs(c[0].name)){ const g=c.find(x=>!dubIs(x.name)); if(g) chip.textContent="🔗 נראה כמו: "+g.name; }
   });
 }
 window.addEventListener("load",()=>{
   const kind=_dubEl("f_kind"), box=document.createElement("div"); box.id="dubBox";
   box.innerHTML='<label>גרסה</label><div style="display:flex;gap:8px;margin-bottom:6px">'+
-    [["0","מתורגם / רגיל"],["1","🎙 מדובב"]].map(([v,t])=>'<button type="button" data-v="'+v+'" onclick="dubPick('+(v==="1")+')" style="flex:1;border:0;border-radius:10px;padding:10px;font-weight:700">'+t+'</button>').join("")+
+    _DUB_BTNS("dubPick")+
     '</div><div id="dubHint" style="font-size:12.5px;line-height:1.5;margin-bottom:8px"></div>';
-  kind.after(box);
+  _dubEl("seriesFields").before(box);      /* אחרי הבורר המעוצב של סוג התוכן, לא בינו לבין הכותרת שלו */
   const wrap=(fn,after)=>{ const o=window[fn]; if(typeof o!=="function") return;
     window[fn]=function(...a){ const r=o.apply(this,a); if(r&&typeof r.then==="function") r.then(()=>after(),()=>{}); else after(); return r; }; };
   wrap("clearForm",()=>{ _dubMoved=false; _dubSync(false); });
@@ -138,15 +195,35 @@ window.addEventListener("load",()=>{
   wrap("pickExisting",()=>_dubSync(true));
   wrap("pickTmdb",()=>_dubSync(true));
   wrap("loadUploads",_dubUploadButtons);
+  if(window.__zvSmartUploads){ const o=window.addSeriesUploads;
+    window.addSeriesUploads=async function(gi){ await o.call(this,gi); _dubDialogInit(_serGroups[gi]); }; }
   ["f_title","f_series","f_year"].forEach(id=>_dubEl(id).addEventListener("input",()=>{
     const n=(_dubSer()?_dubEl("f_series"):_dubEl("f_title")).value; if(dubIs(n)) _dubOn=true; dubShow(); }));
   kind.addEventListener("change",()=>_dubSync(true));
   /* אותו TMDB בגרסה השנייה הוא הזוג שרוצים, לא כפילות */
-  if(typeof window.dupFind==="function"){ const o=window.dupFind;
-    window.dupFind=function(...a){ const vid=_dubEl("f_video").value.trim();
-      return o.apply(this,a).filter(x=>(vid&&x.m.video_url===vid)||dubIs(x.m.series_name||x.m.title)===_dubOn); }; }
+  if(typeof window.dupFind==="function"){ const o=window.dupFind, sh=window.dupShow;
+    window.dupFind=function(...a){ if(_dubSkip) return []; const vid=_dubEl("f_video").value.trim();
+      return o.apply(this,a).filter(x=>(vid&&x.m.video_url===vid)||dubIs(x.m.series_name||x.m.title)===_dubOn); };
+    window.dupShow=function(...a){ const d=sh.apply(this,a); _dubDupUi(d); return d; };
+    /* בדיקת הכפילות רשומה ישירות על השדות, ולכן ההשלמה שלנו רשומה אחריה */
+    ["f_title","f_year","f_video","f_series","f_kind","f_season","f_episode"].forEach(id=>["input","change"].forEach(ev=>_dubEl(id).addEventListener(ev,()=>_dubDupUi(dupFind())))); }
   const save=window.saveItem;
-  window.saveItem=async function(...a){ if(_dubOn) dubApply(true); return save.apply(this,a); };
+  window.saveItem=async function(...a){
+    if(_dubOn) dubApply(true);
+    const d=typeof dupFind==="function"?dupFind():[];
+    if(d.length){                         /* שאלה בחלון של הפאנל: חלון הדפדפן נחסם בחלק מהטלפונים ואז השמירה פשוט לא קורית */
+      const q="כבר קיים באתר:\n"+d.map(x=>"• "+(x.m.series_name||x.m.title)+" — "+x.why).join("\n")+
+        (_dubOn?"":"\n\nאם זה הדיבוב שלו — בחר למעלה «מדובב».")+"\n\nלשמור בכל זאת?";
+      if(!await (window.zvConfirm?zvConfirm(q):confirm(q))) return;
+    }
+    const was=_dubSelf(); _dubSkip=true;
+    try{ return await save.apply(this,a); }
+    finally{ _dubSkip=false;
+      /* אחרי עריכה הפאנל השאיר את הטופס מלא, וההוספה הבאה התחילה מהפריט הקודם */
+      if(was&&!_dubSelf()){ const m=_dubEl("addMsg"), h=m.innerHTML; clearForm(); m.innerHTML=h; } }
+  };
+  /* לשונית "הוספה" פותחת הוספה חדשה גם אם נשארה עריכה פתוחה */
+  const tab=_dubEl("tab-add"); if(tab) tab.addEventListener("click",()=>{ if(_dubSelf()) openAdd(); });
   dubShow();
 });
 </script>''' + END + "\n"

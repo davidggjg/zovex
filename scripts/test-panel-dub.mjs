@@ -37,6 +37,9 @@ await p.evaluate(async () => { PASS = "x"; document.getElementById("login").clas
 const val = id => p.inputValue("#" + id), dub = () => p.click('#dubBox button[data-v="1"]'), sub = () => p.click('#dubBox button[data-v="0"]');
 const hint = () => p.textContent("#dubHint"), dup = () => p.textContent("#dupHint").catch(() => ""), pressed = () => p.getAttribute('#dubBox button[data-v="1"]', "aria-pressed");
 
+const yes = async f => { const run = p.evaluate(f); for (let i = 0; i < 60; i++) { const k = p.locator(".zv-dlg .row button").first(); if (await k.count()) { dialogs.push(await p.locator(".zv-dlg .msg").first().textContent()); await p.locator(accept ? ".zv-dlg .ok" : ".zv-dlg .cancel").first().click(); await p.waitForTimeout(250); } else if (await Promise.race([run.then(() => 1), p.waitForTimeout(40)]) === 1) break; } return run; };
+const smart = await p.evaluate(() => !!window.__zvSmartUploads);
+check("פתיחה: ברירת המחדל מתורגם", await pressed() === "false");
 // סרט דרך TMDB: בחירה → מדובב
 await p.fill("#tmdbq", "מלך"); await p.evaluate(() => doTmdb()); await p.evaluate(() => pickTmdb(0));
 await p.waitForTimeout(50);
@@ -51,7 +54,7 @@ await p.fill("#f_year", "1994");
 check("שנה אחרת ובלי TMDB זהה: מוסבר למה לא יתחבר", await p.evaluate(() => { const k = window.buildEntry; window.buildEntry = () => ({ year: 1994 }); dubShow(); window.buildEntry = k; return document.getElementById("dubHint").textContent; }).then(t => t.includes("השנה שונה")));
 await sub(); check("חזרה למתורגם מנקה את השם", await val("f_title") === "מלך האריות"); await dub(); await p.fill("#f_year", "2019");
 await p.fill("#f_video", "http://x/new.mp4"); await p.evaluate(() => setCategory("סרטים"));
-await p.evaluate(() => saveItem()); await p.waitForTimeout(50);
+await yes(() => saveItem()); await p.waitForTimeout(50);
 let it = last.mutate.upsert[0];
 check("נשמר בשם מדובב, בלי שאלת כפילות", it.title === "מלך האריות מדובב לעברית" && !dialogs.length, JSON.stringify(dialogs));
 check("הטופס חוזר למתורגם אחרי שמירה", await pressed() === "false");
@@ -60,20 +63,30 @@ check("האתר מחבר את מה שנשמר", buildDubs(db).pairOf.get("m:k4")
 // קודם מדובב, אחר כך מקלידים שם
 await dub(); await p.fill("#f_title", "סרט חדש"); await p.fill("#f_video", "http://x/n2.mp4");
 check("בלי מקור: הסבר", (await hint()).includes("אין עדיין"));
-await p.evaluate(() => saveItem()); await p.waitForTimeout(50);
+await yes(() => saveItem()); await p.waitForTimeout(50);
 check("הסימון נוסף גם כשהשם הוקלד אחרי הבחירה", last.mutate.upsert[0].title === "סרט חדש מדובב לעברית");
 
+// פרק שכבר קיים כרגיל → כפתור אחד הופך לדיבוב
+await p.evaluate(() => openAdd()); await p.selectOption("#f_kind", "series", { force: true }); await p.selectOption("#f_existing", "הארי פוטר", { force: true });
+await p.fill("#f_episode", "1"); await p.fill("#f_title", "הארי פוטר"); await p.fill("#f_video", "http://x/dd.mp4");
+if (await p.locator("#dupHint").count()) {
+  check("פרק קיים: אזהרה עם כפתור 'זה הדיבוב שלו'", (await dup()).includes("אותו פרק") && await p.locator("#dubFromDup").count() === 1);
+  if (shot) await p.screenshot({ path: shot.replace(".png", "-dup.png"), fullPage: true });
+  await p.click("#dubFromDup"); await p.waitForTimeout(50);
+  check("אחרי הלחיצה: אין אזהרה, הפרק נשאר 1", !(await dup()).includes("כבר קיים") && await val("f_episode") === "1" && await val("f_series") === "הארי פוטר מדובב לעברית", await dup());
+}
+await p.evaluate(() => openAdd());
 // סדרה קיימת → מדובב
-await p.selectOption("#f_kind", "series"); await p.selectOption("#f_existing", "הארי פוטר");
+await p.selectOption("#f_kind", "series", { force: true }); await p.selectOption("#f_existing", "הארי פוטר", { force: true });
 check("סדרה: פרק הבא של המקור", await val("f_episode") === "3");
 await dub();
 check("סדרה: שם, כותרת, כתובת ופרק של הגרסה המדובבת",
   [await val("f_series"), await val("f_title"), await val("f_slug"), await val("f_episode")].join("|") === "הארי פוטר מדובב לעברית||hp-hebrew-dubbed|1",
   [await val("f_series"), await val("f_title"), await val("f_slug"), await val("f_episode")].join("|"));
 await p.fill("#f_title", "הארי פוטר"); await p.fill("#f_video", "http://x/d1.mp4");
-await p.evaluate(() => saveItem()); await p.waitForTimeout(50);
+await yes(() => saveItem()); await p.waitForTimeout(50);
 check("סדרה: פרקי המקור לא השתנו", db.filter(m => m.series_name === "הארי פוטר").length === 2 && db.find(m => m.id === "s1").custom_slug === "hp" && last.mutate.upsert.length === 1);
-await p.selectOption("#f_kind", "series"); await dub(); await p.selectOption("#f_existing", "הארי פוטר");
+await p.selectOption("#f_kind", "series", { force: true }); await dub(); await p.selectOption("#f_existing", "הארי פוטר", { force: true });
 check("סדרה שנייה: נכנס לסדרה המדובבת שכבר קיימת", await val("f_series") === "הארי פוטר מדובב לעברית" && await val("f_existing") === "הארי פוטר מדובב לעברית" && await val("f_episode") === "2" && await val("f_slug") === "hp-hebrew-dubbed", await val("f_episode"));
 
 // עריכה
@@ -82,14 +95,39 @@ check("עריכת מדובב: הבחירה מסומנת, הכתובת לא זז�
 await p.evaluate(() => startEdit("k4"));
 check("עריכת מקור: מתורגם מסומן ושום שדה לא השתנה", await pressed() === "false" && await val("f_title") === "מלך האריות" && await val("f_slug") === "lion-king");
 
-// העלאות: סדרה שלמה כמדובב
-await p.evaluate(async () => { showTab("uploads"); await loadUploads(); });
+// אחרי עריכה של מדובב, ההוספה הבאה מתחילה נקייה
+await p.evaluate(() => startEdit("d9")); await yes(() => saveItem()); await p.waitForTimeout(1300); await p.evaluate(() => showTab("add"));
+check("אחרי עריכת מדובב: ההוספה ריקה ועל מתורגם", await pressed() === "false" && await val("f_title") === "" && await val("f_video") === "");
+await p.evaluate(() => { startEdit("d9"); showTab("manage"); }); await p.click("#tab-add");
+check("לשונית הוספה פותחת הוספה חדשה", await pressed() === "false" && await p.evaluate(() => editingId === null) && await val("f_title") === "");
+
+// העלאות: סדרה שלמה
+const group = () => p.evaluate(async () => { showTab("uploads"); await loadUploads(); });
+await group();
 check("כפתור הוסף כמדובב מופיע פעם אחת", await p.locator(".dubUp").count() === 1);
-accept = false; await p.evaluate(() => addSeriesDub(0));
-check("ביטול מחזיר את ההעלאות כמו שהיו", await p.evaluate(() => _uploads.every(u => u.series_name === "הארי פוטר" && !u.thumbnail_url) && _serGroups[0] === "הארי פוטר"));
-accept = true; await p.evaluate(() => addSeriesDub(0));
+if (smart) {
+  const card = () => p.locator('.zvov [data-k="ex"] .zvcard:visible .n').allTextContents();
+  await p.evaluate(() => addSeriesUploads(0)); await p.waitForSelector(".zvov");
+  const on = () => p.getAttribute('.dubDlg button[data-v="1"]', "aria-pressed");
+  check("חלון העלאות: ברירת מחדל רגיל, מוצגת רק הסדרה הרגילה", await on() === "false" && (await card()).join() === "הארי פוטר", (await card()).join());
+  await p.click("#zvCancel");
+  await p.evaluate(() => addSeriesDub(0)); await p.waitForSelector(".zvov");
+  check("הוסף כמדובב: נפתח על מדובב, הסדרה פעם אחת", await on() === "true" && (await card()).length === 1, (await card()).join());
+  if (shot) await p.screenshot({ path: shot.replace(".png", "-dlg.png") });
+  await p.locator('.zvov [data-k="ex"] .zvcard:visible').first().click(); await p.waitForFunction(() => !document.querySelector(".zvov"));
+} else {
+  accept = false; await yes(() => addSeriesDub(0)); check("ביטול לא מוסיף כלום", !db.some(m => /u\d\.mp4/.test(m.video_url)));
+  accept = true; await yes(() => addSeriesDub(0));
+}
+await p.waitForTimeout(100);
 const added = db.filter(m => /u\d\.mp4/.test(m.video_url));
-check("כל הפרקים נכנסו לסדרה המדובבת", added.length === 2 && added.every(m => m.series_name === "הארי פוטר מדובב לעברית" && m.custom_slug === "hp-hebrew-dubbed"));
+check("כל הפרקים נכנסו לסדרה המדובבת", added.length === 2 && added.every(m => m.series_name === "הארי פוטר מדובב לעברית" && m.custom_slug === "hp-hebrew-dubbed"), JSON.stringify(added.map(m => [m.series_name, m.custom_slug])));
+if (smart) {
+  if (await p.locator(".zv-dlg .ok").count()) await p.locator(".zv-dlg .ok").first().click();
+  await p.waitForTimeout(250); await group(); await p.evaluate(() => addSeriesDub(0)); await p.waitForSelector(".zvov"); await p.waitForTimeout(100);
+  await p.fill("#zvName", "סדרה אחרת"); await p.click("#zvNew"); await p.waitForFunction(() => !document.querySelector(".zvov"));
+  check("סדרה חדשה מהחלון כמדובב מקבלת את הסימון", db.filter(m => m.series_name === "סדרה אחרת מדובב לעברית").length === 2);
+}
 
 // הכלל בפאנל = הכלל באתר
 const names = [...new Set((cat ? JSON.parse(fs.readFileSync(cat, "utf8")) : db).map(m => m.series_name || m.title || ""))]
