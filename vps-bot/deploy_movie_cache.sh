@@ -9,7 +9,7 @@ PY=$DIR/venv_k/bin/python; [ -x "$PY" ] || PY=$DIR/venv/bin/python; [ -x "$PY" ]
 die(){ echo "❌ $*" >&2; exit 1; }
 wait_up(){ for _ in $(seq 1 80); do curl -fsS -m 3 "$API/ping" >/dev/null 2>&1 && return 0; sleep 3; done; return 1; }
 patch(){ "$PY" -W ignore "$HERE/fix_movie_cache.py" "$LIVE" "$@"; }
-undo(){ patch --revert; if [ -f "$MOD.bak" ]; then mv "$MOD.bak" "$MOD"; else rm -f "$MOD"; fi; }
+undo(){ [ "$HAD" = 1 ] || patch --revert; if [ -f "$MOD.bak" ]; then mv "$MOD.bak" "$MOD"; else rm -f "$MOD"; fi; }
 [ "$EUID" -eq 0 ] || die "צריך sudo"
 [ -f "$LIVE" ] || die "לא נמצא $LIVE — זה לא שרת ההזרמה"
 [ -f "$HERE/fix_movie_cache.py" ] && [ -f "$HERE/zv_movie_cache.py" ] || die "חסרים קבצים ליד הסקריפט"
@@ -22,6 +22,7 @@ if [ "${1:-}" = "--rollback" ]; then
   echo "✅ הוסר. ההזרמה כמו קודם"; exit 0
 fi
 
+HAD=0; patch --check >/dev/null 2>&1 && HAD=1      # עדכון של גרסה מותקנת: ביטול מחזיר אליה ולא מסיר
 rm -f "$MOD.bak"; [ -f "$MOD" ] && cp -p "$MOD" "$MOD.bak"
 "$PY" -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$HERE/zv_movie_cache.py" || die "הקובץ פגום"
 install -m 644 "$HERE/zv_movie_cache.py" "$MOD"

@@ -33,6 +33,7 @@ _io = ThreadPoolExecutor(max_workers=6, thread_name_prefix="mcache")
 _movies = {}            # (chat, msg) → Movie
 _watch = {}             # (chat, msg) → מצב הצפייה
 _fills = {}             # (chat, msg) → task
+_skip = set()           # נמחקו ידנית בזמן צפייה: לא נשמרים שוב עד שהצפייה נגמרת
 _st = {"disk_mb": 0, "tg_mb": 0, "stored_mb": 0, "deleted": 0, "completed": 0, "errors": 0}
 _cfg = {"on": E("MC", "1") not in ("0", "false", "no"), "max_gb": float(E("MC_MAX_GB", "12"))}
 _x = {"dir": None, "loaded": False, "keeper": None, "writes": 0, "free": (0.0, 0), "pause": 0.0}
@@ -344,7 +345,7 @@ async def _gen(key, size, name, start, end):
                 if k != i:
                     raise G["StreamGap"]("mcache: חתיכה %d במקום %d" % (k, i))
                 _st["tg_mb"] += 1
-                if _cfg["on"]:
+                if _cfg["on"] and key not in _skip:
                     m = m if m and not m.dead else _movie(key, size, name, create=True)
                     _store(m, i, data)
             chunk = data[pos - i * MB:min(len(data), end + 1 - i * MB)]
@@ -380,7 +381,7 @@ def _idle_bots():
 async def _fill(key, size, name):
     fails = 0
     try:
-        while _cfg["on"] and _busy(key) and fails < 5:
+        while _cfg["on"] and _busy(key) and key not in _skip and fails < 5:
             m = _movie(key, size, name, create=True)
             if m is None or not _room(key, 64 * MB):
                 await asyncio.sleep(30)
@@ -429,10 +430,11 @@ async def _keeper():
         n += 1
         try:
             now = time.time()
+            _skip.difference_update([k for k in _skip if not _busy(k)])
             if _cfg["on"]:
                 for key, w in list(_watch.items()):
                     m = _movies.get(key)
-                    if (len(_fills) < BG_MAX and key not in _fills and _busy(key) and w.get("size")
+                    if (len(_fills) < BG_MAX and key not in _fills and key not in _skip and _busy(key) and w.get("size")
                             and now - w["first"] >= START_AFTER and w["mb"] >= START_MB
                             and now >= w.get("retry", 0) and not (m and m.count == m.n)
                             and w["size"] <= _cfg["max_gb"] * 1024 * MB * 0.6):
@@ -501,7 +503,7 @@ async def serve(chat_id, message_id, request):
 def _status():
     _load()
     fs = os.statvfs(_x["dir"]) if _x["dir"] else None
-    items = [{"name": m.name, "mb": m.count, "of": m.n, "idle": int(time.time() - m.last),
+    items = [{"id": "%d_%d" % k, "name": m.name, "mb": m.count, "of": m.n, "idle": int(time.time() - m.last),
               "watching": _busy(k), "loading": k in _fills}
              for k, m in sorted(_movies.items(), key=lambda kv: -kv[1].last)]
     return {"on": _cfg["on"], "max_gb": _cfg["max_gb"], "used_gb": round(_used() / MB / 1024, 2),
@@ -515,19 +517,20 @@ body{font:16px system-ui;background:#0b0b0f;color:#f0f0f4;max-width:640px;margin
 input,button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #333;background:#17171f;color:inherit}
 button{cursor:pointer;background:#e91e8c;border:0}button.off{background:#333}.r{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;align-items:center}
 .m{background:#17171f;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.b{height:6px;background:#333;border-radius:3px;margin:8px 0}
-.b i{display:block;height:6px;background:#e91e8c;border-radius:3px}small{color:#9a9aa6}#e{color:#ff6b6b}</style>
+.b i{display:block;height:6px;background:#e91e8c;border-radius:3px}small{color:#9a9aa6}.h{display:flex;gap:10px;align-items:flex-start}.h bdi{flex:1}.x{background:#26262f;padding:8px 12px}.x.y{background:#d32f2f}#e{color:#ff6b6b}</style>
 <h2>סרטים ששמורים בשרת</h2><form class="r" id="l"><input id="p" type="password" placeholder="סיסמת הפאנל" autocomplete="current-password"><button>כניסה</button></form>
 <div id="e"></div><div id="a" hidden><div class="r"><b id="s"></b><button id="t"></button></div>
 <div class="r">מקום לסרטים (GB): <input id="g" type="number" min="1" max="500" style="width:90px"><button id="v">שמור</button><button class="off" id="c">רוקן הכול</button></div>
 <p id="u"></p><div id="m"></div></div><script>
-const $=i=>document.getElementById(i),X=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');let pw='',d;
+let ask='';const $=i=>document.getElementById(i),X=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');let pw='',d;
 async function go(x){try{const r=await fetch('/stream/cache',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw,...x})});
 const j=await r.json();if(!r.ok)throw Error(j.detail||r.status);d=j;$('e').textContent='';show()}catch(e){$('e').textContent='❌ '+e.message;return false}return true}
 function show(){$('l').hidden=true;$('l').style.display='none';$('a').hidden=false;$('s').textContent=d.on?'✅ פועל':'⏸ כבוי';$('t').textContent=d.on?'כבה':'הפעל';$('t').className=d.on?'off':'';
 if(document.activeElement!==$('g'))$('g').value=d.max_gb;const q=d.stats,t=q.disk_mb+q.tg_mb;
 $('u').innerHTML='תפוס <b>'+d.used_gb+'GB</b> מתוך '+d.max_gb+'GB · פנוי בדיסק '+d.free_gb+'GB<br><small>מאז ההפעלה: '+(t?Math.round(100*q.disk_mb/t):0)+'% מהצפייה הוגש מהשרת ('+(q.disk_mb/1024).toFixed(1)+'GB) · נמחקו '+q.deleted+' · תקלות '+q.errors+'</small>';
-$('m').innerHTML=d.movies.map(m=>'<div class="m"><bdi>'+X(m.name)+'</bdi><div class="b"><i style="width:'+100*m.mb/m.of+'%"></i></div><small>'+Math.floor(100*m.mb/m.of)+'% · '+(m.mb/1024).toFixed(1)+'GB · '+(m.watching?'צופים עכשיו':'לפני '+Math.round(m.idle/60)+' דקות')+(m.loading?' · יורד':'')+'</small></div>').join('')||'<small>עוד אין סרטים שמורים</small>'}
+$('m').innerHTML=d.movies.map(m=>'<div class="m"><div class="h"><bdi>'+X(m.name)+'</bdi><button class="x'+(ask===m.id?' y':'')+'" data-k="'+X(m.id)+'" aria-label="מחק מהשרת">'+(ask===m.id?'למחוק?':'🗑')+'</button></div><div class="b"><i style="width:'+100*m.mb/m.of+'%"></i></div><small>'+Math.floor(100*m.mb/m.of)+'% · '+(m.mb/1024).toFixed(1)+'GB · '+(m.watching?'צופים עכשיו':'לפני '+Math.round(m.idle/60)+' דקות')+(m.loading?' · יורד':'')+'</small></div>').join('')||'<small>עוד אין סרטים שמורים</small>'}
 $('l').onsubmit=async e=>{e.preventDefault();pw=$('p').value;if(await go({}))setInterval(()=>document.hidden||go({}),5000)};
+$('m').onclick=async e=>{const b=e.target.closest('.x');if(!b)return;const k=b.dataset.k;if(ask!==k){ask=k;show();setTimeout(()=>{if(ask===k){ask='';show()}},4000);return}ask='';b.disabled=true;await go({del:k})};
 $('t').onclick=()=>go({on:!d.on});$('v').onclick=()=>go({max_gb:+$('g').value});$('c').onclick=()=>confirm('למחוק את כל הסרטים השמורים? הם יירדו שוב כשיצפו בהם')&&go({clear:true});
 </script></html>"""
 
@@ -562,6 +565,13 @@ def setup(g):
         if q.get("clear"):
             for m in list(_movies.values()):
                 _drop(m)
+        if "del" in q:                              # סרט אחד; מי שצופה בו ממשיך מטלגרם בלי הפסקה
+            for k, m in list(_movies.items()):
+                if "%d_%d" % k == str(q["del"]):
+                    if _busy(k):
+                        _skip.add(k)
+                    _log("נמחק מהדף: %s (%dMB)", m.name, m.count)
+                    _drop(m)
         if "on" in q or "max_gb" in q:
             _save_cfg()
             if _x["dir"]:
