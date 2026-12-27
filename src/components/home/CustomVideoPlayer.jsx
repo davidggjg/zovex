@@ -1951,10 +1951,12 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
   // פריט שכבר התגלה כלא-נתמך — ישר ל-/vt, בלי לשלם שוב את כשל הנגינה.
   const [useTranscode, setUseTranscode] = useState(
     () => !!transcodeSrc && loadUnsupportedSet().has(movie.id));
+  // לאן ההמרה הולכת בפועל. null = עוד שואלים את השרת. ראה האפקט למטה.
+  const [convUrl, setConvUrl] = useState(null);
   const [resumeAt, setResumeAt] = useState(startTime);
 
   // ההמרה (/vt) מנצחת: קובץ לא-נתמך בכלל לא נפתח, ולכן תיקון-הקול לא רלוונטי לו.
-  const src = useTranscode && transcodeSrc ? transcodeSrc
+  const src = useTranscode && transcodeSrc ? convUrl
             : useAudioFix && (fixUrl || fixedSrc) ? (fixUrl || fixedSrc)
             : rawSrc;
 
@@ -1998,20 +2000,47 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // במסלול ההמרה צריך את האורך האמיתי גם כשלא עברנו דרך goAudioFix —
-  // למשל פריט שכבר סומן כלא-נתמך ונכנס ישר ל-/vt. התשובה שמורה בשרת
-  // לשש שעות, ולכן זו שאלה זולה.
+  // ── איזו המרה ───────────────────────────────────────────────────────────
+  // ‎/vt ממיר מההתחלה ברצף, ולכן אי אפשר להריץ קדימה מעבר למה שכבר הומר:
+  // לוחצים על הפס והסרט נשאר במקומו. ‎/vh נותן רשימה שלמה מראש ומריצים בו
+  // לכל נקודה. השרת יודע אם הקובץ מתאים ל-‎/vh (‎/vodinfo); אם לא, או אם אין
+  // תשובה — ‎/vt, כמו קודם.
   useEffect(() => {
-    if (!useTranscode || knownDuration) return;
+    if (!useTranscode || convUrl || !transcodeSrc) return;
     const info = vodInfoSrc(rawSrc);
-    if (!info) return;
-    let alive = true;
-    fetchVodInfo(info)
-      .then(d => { if (alive && d && d.duration) setKnownDuration(d.duration); })
-      .catch(() => {});
-    return () => { alive = false; };
+    let done = false;
+    const pick = (d) => {
+      if (done) return;
+      done = true;
+      if (d && d.duration) setKnownDuration(d.duration);
+      setConvUrl(d && /\/vh\/-?\d+\/\d+\//.test(d.url || "") ? d.url : transcodeSrc);
+    };
+    const t = setTimeout(() => pick(null), 20000);
+    fetchVodInfo(info).then(d => {
+      // תשובה אחרי שכבר התחלנו: לא מחליפים, אבל האורך עדיין שימושי
+      if (done && d && d.duration) setKnownDuration(d.duration);
+      pick(d);
+    }).catch(() => pick(null));
+    return () => { done = true; clearTimeout(t); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useTranscode]);
+
+  // ‎/vh מעתיק וידאו h264 כמו שהוא, ויש כאלה (10 סיביות) שהדפדפן לא מנגן גם
+  // כך. לא זז כלום אחרי 45 שניות → ‎/vt, שמקודד הכול מחדש.
+  useEffect(() => {
+    if (!useTranscode || !convUrl || convUrl === transcodeSrc) return;
+    let sec = 0, from = null;
+    const iv = setInterval(() => {
+      const v = rootRef.current && rootRef.current.querySelector("video");
+      if (v && v.readyState >= 2) {
+        if (from === null) from = v.currentTime;
+        if (v.paused || Math.abs(v.currentTime - from) > 0.5) { clearInterval(iv); return; }
+      }
+      if (++sec >= 45) { clearInterval(iv); setConvUrl(transcodeSrc); }
+    }, 1000);
+    return () => clearInterval(iv);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useTranscode, convUrl]);
 
   // מעבר למסלול ההמרה כשהדפדפן לא יודע לפענח את הקובץ בכלל (AVI, code 4).
   const switchToTranscode = (at) => {
@@ -2085,7 +2114,14 @@ export default function CustomVideoPlayer({ movie, onClose, startTime = 0, onPro
           {liveNote}
         </div>
       )}
-      {!src ? (
+      {useTranscode && transcodeSrc && !convUrl ? (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <button onClick={onClose} aria-label="סגור" style={{ position: "absolute", top: 16, right: 16, background: "rgba(255,255,255,0.1)", border: "none", color: "#fff", borderRadius: "50%", width: 42, height: 42, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <X size={22} />
+          </button>
+          <div style={{ width: 56, height: 56, boxSizing: "border-box", border: "4px solid rgba(255,255,255,0.2)", borderTop: "4px solid #E01019", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
+        </div>
+      ) : !src ? (
         <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16 }}>
           <button onClick={onClose} style={{ position: "absolute", top: 16, right: 16, background: "rgba(255,255,255,0.1)", border: "none", color: "#fff", borderRadius: "50%", width: 42, height: 42, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <X size={22} />
