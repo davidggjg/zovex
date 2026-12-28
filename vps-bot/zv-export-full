@@ -1,0 +1,49 @@
+#!/bin/bash
+# ZOVEX · ייצוא מלא של כל הקוד: השרת, כל הבוטים במערכת, האתר (מקור), אפליקציית אנדרואיד ומחשב.
+# לא נכלל (כי זה לא קוד): .env, קבצי session של בוטים, venv/node_modules, מטמון, וידאו, נתוני משתמשים.
+#   sudo zv-export-full   → /root/zovex-full-<תאריך>.tgz
+set -u
+TS=$(date +%Y%m%d-%H%M); OUT=/root/zovex-full-$TS.tgz; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+R="$W/zovex-full"; mkdir -p "$R"
+EXC=(--exclude='.env' --exclude='.env.*' --exclude='*.session' --exclude='*.session-journal' --exclude='venv' --exclude='venv_*'
+     --exclude='.venv' --exclude='node_modules' --exclude='__pycache__' --exclude='*.pyc' --exclude='.git' --exclude='data'
+     --exclude='edge_cache' --exclude='*.apk' --exclude='*.mp4' --exclude='*.mkv' --exclude='*.tgz'
+     --exclude='*.zip' --exclude='*.log' --exclude='*.sqlite*' --exclude='*.db' --exclude='*.bak*' --exclude='main_before_*'
+     --exclude='stream_bots.txt' --exclude='cf_relay.env' --exclude='zv_tokens_cfg.json' --exclude='zv_sessions.json'
+     --exclude='channel_frames' --exclude='mkvwork' --exclude='audiofix' --exclude='dist' --exclude='build' --exclude='.cache')
+# ── כל האפליקציות בשרת תחת /opt (שרת ZOVEX, בוט ניהול קבוצה, zovexsub, newapp, appmod…) ──
+for d in /opt/*/; do
+  n=$(basename "$d")
+  case "$n" in zovex-site*|zovex-bot-core-backup|google|containerd|*.bak*) continue;; esac
+  [ -n "$(find "$d" -maxdepth 3 -type f \( -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.go' -o -name '*.html' -o -name 'package.json' \) -print -quit 2>/dev/null)" ] || continue
+  mkdir -p "$R/server/$n"; tar -C "$d" "${EXC[@]}" -cf - . 2>/dev/null | tar -C "$R/server/$n" -xf -
+  find "$R/server/$n" -type f -size +5M -delete          # וידאו/קבצים גדולים שאינם קוד
+  [ -f "$d/.env" ] && sed -E 's/=.*/=<hidden>/' "$d/.env" | grep -v '^\s*#' > "$R/server/$n/env-keys-only.txt"
+done
+# ── קוד המקור מגיטהאב: האתר, אנדרואיד, מחשב ────────────────────────────────
+mkdir -p "$R/source"
+for repo in zovex:claude/telegram-bots-video-freezing-m8rk0n zovex-android: zovexpc1:; do
+  name=${repo%%:*}; br=${repo#*:}; [ -n "$br" ] || br=HEAD
+  if curl -fsSL -m 120 "https://codeload.github.com/davidggjg/$name/tar.gz/$br" -o "$W/$name.tgz" 2>/dev/null; then
+    mkdir -p "$R/source/$name"; tar xzf "$W/$name.tgz" -C "$R/source/$name" --strip-components=1 \
+      --exclude='node_modules' --exclude='*.tgz' --exclude='*.apk' --exclude='dist' 2>/dev/null; echo "   ✓ $name"
+  else echo "   ⚠ $name: המאגר פרטי — להוריד ידנית מ-GitHub (Code → Download ZIP)"; fi
+done
+# ── הגדרות שירותים, nginx, docker ─────────────────────────────────────────
+mkdir -p "$R/system"
+for s in $(systemctl list-units --type=service --all --no-legend 2>/dev/null | awk '{print $1}' | grep -iE "zovex|bot|tour|app|sub"); do
+  systemctl cat "$s" 2>/dev/null | sed -E 's/^(Environment=\"?[A-Za-z_][A-Za-z0-9_]*)=.*/\1=<hidden>/' > "$R/system/$s.txt"; done
+cp /etc/nginx/sites-enabled/* "$R/system/" 2>/dev/null
+command -v docker >/dev/null && docker ps --format '{{.Names}}  {{.Image}}  {{.Ports}}' > "$R/system/docker-ps.txt" 2>/dev/null
+cat > "$R/README.txt" <<'X'
+ZOVEX — כל הקוד, לקריאה.
+server/   כל האפליקציות שרצות בשרת (/opt): שרת ZOVEX (FastAPI + kurigram, admin.html = הפאנל), בוטים נוספים.
+source/   קוד המקור מגיטהאב: zovex (האתר React + סקריפטי השרת vps-bot/), zovex-android, zovexpc1.
+system/   הגדרות systemd, nginx, docker — איך הכל מופעל ומנותב.
+לא נכלל: .env (רק שמות ההגדרות, ב-env-keys-only.txt), קבצי session, venv, מטמון, וידאו, נתוני משתמשים.
+X
+# ── אזהרה (לא חוסם): טוקני בוטים שנכתבו בתוך קוד ─────────────────────────
+T=$(grep -rlIE "[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}" "$R" 2>/dev/null | sed "s#$W/##" | head -10)
+[ -n "$T" ] && { echo "⚠ שים לב: טוקן בוט כתוב בתוך הקבצים האלה (מי שיקבל את הקובץ יוכל להשתלט על הבוט):"; echo "$T"; }
+tar czf "$OUT" -C "$W" zovex-full && chmod 600 "$OUT"
+echo "✅ נוצר: $OUT ($(du -h "$OUT" | cut -f1)) · $(find "$R" -type f | wc -l) קבצים"

@@ -1,0 +1,24 @@
+[Unit]
+Description=Channel Backup control bot
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=channelbackup
+WorkingDirectory=/opt/channel-backup/current
+EnvironmentFile=/etc/channel-backup.env
+Environment=DATA_DIR=/opt/channel-backup/data PYTHONUNBUFFERED=1
+ExecStart=/opt/channel-backup/venv/bin/python -m app.bot
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/channel-backup/data
+
+[Install]
+WantedBy=multi-user.target

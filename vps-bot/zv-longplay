@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""zv-longplay — בדיקת צפייה ממושכת אובייקטיבית (מדמה נגן אמיתי).
+
+מושך סרט מהשרת בקצב צפייה (ברירת מחדל 5 מגה-ביט), מחזיק באפר של 30 שניות כמו
+נגן, קופץ קדימה כל 20 דקות, ורושם כל "תקיעה" — רגע שהבאפר היה מתרוקן אצל צופה.
+גם בודק את הקישור החתום עצמו: אם הוא פג באמצע, זה יופיע כ-403.
+
+    zv-longplay                 ← שעתיים, סרט אקראי, ברקע; תוצאות ב-/root/longplay-*.log
+    zv-longplay 30              ← 30 דקות
+    zv-longplay 120 <קישור>     ← סרט מסוים
+    zv-longplay status          ← מצב הבדיקה האחרונה
+"""
+import json, os, random, sys, time, glob, urllib.request, urllib.error
+
+BASE = "http://127.0.0.1:8000"
+MBPS = float(os.environ.get("LP_MBPS", "5"))          # קצב הסרט (מגה-ביט לשנייה)
+CHUNK = 2 * 1024 * 1024                                # בקשת טווח בגודל 2MB, כמו נגן
+TARGET_BUF = 30.0                                      # שניות באפר שהנגן שואף להחזיק
+SEEK_EVERY = 20 * 60                                   # קפיצה קדימה כל 20 דקות צפייה
+
+def log(f, s):
+    line = time.strftime("%H:%M:%S ") + s
+    print(line, flush=True); f.write(line + "\n"); f.flush()
+
+def pick_movie():
+    d = json.load(urllib.request.urlopen(BASE + "/content/lite", timeout=120))
+    cand = [m["video_url"] for m in d if "/stream/" in (m.get("video_url") or "") and not m.get("is_live")]
+    return random.choice(cand).replace("https://zovex.duckdns.org", BASE)
+
+def size_of(url):
+    r = urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-0"}), timeout=60)
+    return int(r.headers["Content-Range"].split("/")[-1])
+
+def fetch(url, a, b):
+    t = time.time()
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"}), timeout=90)
+        n = len(r.read())
+        return n, time.time() - t, r.status
+    except urllib.error.HTTPError as e:
+        return 0, time.time() - t, e.code
+    except Exception as e:
+        return 0, time.time() - t, type(e).__name__
+
+def run(minutes, url, logpath):
+    with open(logpath, "w", encoding="utf-8") as f:
+        url = url or pick_movie()
+        total = size_of(url)
+        bps = MBPS * 1e6 / 8
+        log(f, f"התחלה · {minutes} דק׳ · קצב {MBPS}Mbps · קובץ {total/1e9:.2f}GB · {url.split('?')[0][-40:]}")
+        pos = int(total * 0.02); buf = 0.0; watched = 0.0; next_seek = SEEK_EVERY
+        stalls = []; errors = {}; slow = 0; reqs = 0; t_end = time.time() + minutes * 60
+        last_report = time.time()
+        while time.time() < t_end:
+            if pos >= total - CHUNK:
+                pos = int(total * 0.02)
+            n, dt, st = fetch(url, pos, min(total - 1, pos + CHUNK - 1)); reqs += 1
+            if st not in (200, 206) or n == 0:
+                errors[str(st)] = errors.get(str(st), 0) + 1
+                time.sleep(2)
+                lost = dt + 2                                # הצופה ממשיך לצפות מהבאפר בזמן הזה
+                if buf - lost < 0 and buf > 0 or (buf <= 0 and reqs > 1):
+                    stalls.append((round(watched / 60, 1), round(lost - max(buf, 0), 1), f"שגיאה {st}"))
+                buf = max(0.0, buf - lost); watched += lost
+                log(f, f"⚠ שגיאה {st} (באפר {buf:.0f}ש)")
+                continue
+            play = n / bps                                  # כמה שניות וידאו הגיעו
+            if reqs == 1:
+                log(f, f"טעינה ראשונית: {dt:.1f}ש")
+            else:
+                buf -= dt                                   # בזמן ההורדה הצופה צפה
+                if buf < -0.05:
+                    stalls.append((round(watched / 60, 1), round(-buf, 1), f"בקשה איטית {dt:.1f}ש"))
+                buf = max(buf, 0.0)
+            if dt > 3: slow += 1
+            buf += play; watched += dt; pos += n
+            if buf > TARGET_BUF:                            # באפר מלא — הנגן מחכה, הצופה צופה
+                wait = buf - TARGET_BUF; time.sleep(wait); watched += wait; buf = TARGET_BUF
+            if watched >= next_seek:                        # קפיצה קדימה כמו צופה
+                pos = min(total - CHUNK * 2, pos + int(total * 0.07)); buf = 0; next_seek += SEEK_EVERY
+                log(f, f"⏩ קפיצה קדימה (דקה {watched/60:.0f})")
+            if time.time() - last_report > 600:
+                last_report = time.time()
+                log(f, f"· דקה {watched/60:.0f}: תקיעות {len(stalls)} · בקשות איטיות(>3ש) {slow} · שגיאות {errors or 0}")
+        log(f, "=" * 50)
+        log(f, f"סיכום · {watched/60:.0f} דק׳ צפייה מדומה · {reqs} בקשות")
+        log(f, f"תקיעות שהצופה היה רואה: {len(stalls)}")
+        for m, s, why in stalls[:30]:
+            log(f, f"   דקה {m}: נתקע {s}ש ({why})")
+        log(f, f"בקשות איטיות (>3ש): {slow} · שגיאות: {errors or 'אין'}")
+        log(f, "✅ עבר — צפייה חלקה" if not stalls and not errors else "❌ היו תקיעות/שגיאות — שלח את הקובץ הזה")
+
+def main():
+    a = sys.argv[1:]
+    if a and a[0] == "status":
+        fs = sorted(glob.glob("/root/longplay-*.log"))
+        if not fs: print("אין בדיקות"); return
+        print(open(fs[-1], encoding="utf-8").read()); return
+    if a and a[0] == "--fg":
+        run(int(a[1]), a[2] if len(a) > 2 else "", a[3]); return
+    minutes = int(a[0]) if a else 120
+    url = a[1] if len(a) > 1 else ""
+    if url: url = url.replace("https://zovex.duckdns.org", BASE)
+    logpath = time.strftime("/root/longplay-%Y%m%d-%H%M.log")
+    pid = os.fork()
+    if pid == 0:
+        os.setsid()
+        sys.stdout = open(os.devnull, "w")
+        run(minutes, url, logpath); os._exit(0)
+    print(f"✅ הבדיקה רצה ברקע ({minutes} דקות). מצב בכל רגע:  zv-longplay status")
+    print(f"   קובץ התוצאות: {logpath}")
+
+if __name__ == "__main__":
+    main()

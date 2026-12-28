@@ -1,6 +1,223 @@
+@font-face { font-family: 'Open Sans'; src: url('/fonts/OpenSans-var.woff') format('woff');
+  font-weight: 300 800; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: 'Zovex Logo'; src: url('/fonts/OpenSans-logo.woff') format('woff');
+  font-weight: 300 800; font-stretch: 75% 100%; font-display: swap; }
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; }
+body { font-family: 'Open Sans', 'Noto Sans Hebrew', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+       background: #0A0A0C; color: #F0F1F4; }
+
+/* ── כרטיסי תוכן ─────────────────────────────────────────────────────────
+   קודם זה נעשה ב-onMouseEnter/onMouseLeave ב-JS, ונשברו שם שני דברים:
+   הצל שהוחזר ביציאה היה חלש מזה שהתחילו איתו (.10 מול .4), כך שכל כרטיס
+   שעברו עליו נשאר שטוח לתמיד; ובטלוויזיה אין עכבר בכלל, אז שום אפקט לא
+   נורה — הכרטיס שהשלט עומד עליו נראה בדיוק כמו כל השאר.
+   ב-CSS זה נפתר לבד: hover ו-focus-visible מקבלים את אותו טיפול. */
+.zv-card { display: block; text-decoration: none; color: inherit; outline: none; }
+.zv-card__art {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #17181C;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: transform .24s cubic-bezier(.2,.7,.3,1),
+              box-shadow .24s ease,
+              outline-color .18s ease;
+  outline: 2px solid transparent;   /* שמור מראש, שהמסגרת לא "תקפיץ" פריסה */
+  outline-offset: 3px;
+  will-change: transform;
+}
+/* ── פוקוס כמו באפליקציה ─────────────────────────────────────────────
+   TvFocusableViewManager.kt: טבעת לבנה 4dp ברדיוס 10, הגדלה ל-1.06
+   ב-130ms, והכרטיס עולה מעל שכניו. ריחוף עכבר במחשב מקבל את אותה
+   הגדלה בלי הטבעת: הטבעת היא סימן לשלט ולמקלדת. */
+.zv-card__art { border-radius: 20px; }
+/* קו אור דק מלמעלה, כמו קצה של זכוכית */
+.zv-card__art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.22); }
+.zv-card:hover .zv-card__art { transform: scale(1.04); box-shadow: 0 14px 34px rgba(0,0,0,0.6); }
+.zv-card:focus-visible .zv-card__art,
+html[data-tv] .zv-card:focus .zv-card__art {
+  transform: scale(1.06);
+  outline: 4px solid #fff; outline-offset: 0; border-radius: 20px;
+  box-shadow: 0 18px 40px rgba(0,0,0,0.7);
+  transition-duration: 130ms;
+}
+.zv-card:focus-visible .zv-card__title,
+html[data-tv] .zv-card:focus .zv-card__title { color: #fff; }
+/* באפליקציה, כשאחד הכרטיסים בשורה ממוקד, השאר מתעמעמים ל-0.55. */
+html[data-tv] .zv-row__list:focus-within .zv-card:not(:focus) .zv-card__art { opacity: .55; }
+.zv-card__art { transition: transform .13s cubic-bezier(.22,1,.36,1), box-shadow .2s ease, opacity .18s ease, outline-color .13s ease; }
+html[data-tv] .zv-card:focus { transform: none !important; }
+/* בטלוויזיה הכרטיס הממוקד נדחף לקצה המסך בזמן גלילה; המרווח הזה משאיר
+   אותו בתוך התמונה במקום צמוד לשוליים */
+.zv-card { scroll-margin: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zv-card__art { transition: box-shadow .2s ease, outline-color .2s ease; }
+  .zv-card:hover .zv-card__art,
+  .zv-card:focus-visible .zv-card__art { transform: none; }
+}
+
+/* ── מצב טלוויזיה ─────────────────────────────────────────────────────
+   נדלק מ-TvNavigation כשהזיהוי אומר שזו טלוויזיה. שלושה דברים בלבד,
+   וכל אחד עונה על בעיה אמיתית בצפייה ממרחק:
+
+   · סימון פוקוס ברור — בלעדיו המשתמש אינו יודע על מה השלט מצביע.
+   · טקסט גדול יותר — מה שקריא בטלפון במרחק 30 ס"מ אינו קריא
+     ממרחק שלושה מטרים.
+   · שוליים בטוחים — טלוויזיות רבות חותכות את קצה התמונה (overscan).
+*/
+html[data-tv] { font-size: 20px; }
+html[data-tv] body { padding: 2.5vh 2.5vw; }
+html[data-tv] *:focus {
+  outline: 4px solid #fff;
+  outline-offset: 2px;
+}
+html[data-tv] *:focus-visible { outline: 4px solid #fff; }
+html[data-tv] .zv-card:focus, html[data-tv] .zv-card:focus-visible { outline: none; }
+/* הפוקוס גדל מעט, כדי שיהיה ברור גם ממרחק */
+html[data-tv] a:focus, html[data-tv] button:focus, html[data-tv] [data-tv-focus]:focus {
+  transform: scale(1.06);
+  transition: transform 130ms ease;
+  z-index: 5;
+  position: relative;
+}
+
+/* ── חומר ותנועה, לפי skills/apple-design ──────────────────────────────
+   §1 — משוב על הלחיצה עצמה, לא על השחרור, ומיד.
+   §14 — "reduced motion" אינו ביטול משוב אלא משוב עדין יותר, ושלושת
+         ההעדפות הן עצמאיות זו מזו.                                      */
+
+a, button, [role="button"], [data-tv-focus] {
+  -webkit-tap-highlight-color: transparent;
+}
+a:active, button:active, [role="button"]:active {
+  transform: scale(0.97);
+  transition: transform 100ms ease-out;
+}
+
+/* §14: תנועה מופחתת — הצלבה בעמעום במקום החלקה וקפיץ. המשוב נשאר. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 160ms !important;
+    scroll-behavior: auto !important;
+  }
+  a:active, button:active, [role="button"]:active { transform: none; opacity: 0.75; }
+}
+
+/* §14: שקיפות מופחתת — החומר נעשה אטום, הטשטוש יורד. */
+@media (prefers-reduced-transparency: reduce) {
+  [style*="backdrop-filter"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #101114 !important;
+  }
+}
+
+/* §14: ניגודיות גבוהה — רקע כמעט אטום וגבול מוגדר. */
+@media (prefers-contrast: more) {
+  [style*="backdrop-filter"] {
+    background: #0B0B0D !important;
+    border: 1px solid rgba(255,255,255,0.45) !important;
+  }
+}
+
+/* §15: tracking תלוי־גודל. טקסט גדול נקרא מרוח אם לא מהדקים אותו,
+   וטקסט קטן נקרא דחוס אם לא פותחים אותו מעט.                        */
+h1, h2 { letter-spacing: -0.02em; line-height: 1.08; }
+h3 { letter-spacing: -0.01em; line-height: 1.2; }
+
+/* ── v17: רכיבים בסגנון האפליקציה ───────────────────────────────────── */
+@keyframes zvFadeIn { from { opacity: 0 } to { opacity: 1 } }
+.zv-row__arrow {
+  width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 16px;
+  color: #F0F1F4; background: rgba(24,25,30,0.94); border: 1px solid rgba(255,255,255,0.12);
+  transition: background-color 120ms ease;
+}
+.zv-row__arrow:hover { background: rgba(255,255,255,0.14); }
+.zv-row__list > .zv-card { scroll-snap-align: start; }
+.zv-row__list::-webkit-scrollbar { display: none; }
+.zv-hero__play:hover { filter: brightness(1.06); }
+.zv-hero__info:hover { background: rgba(255,255,255,0.14) !important; }
+.zv-hero__play:focus-visible, .zv-hero__info:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
+.zv-bnav__item:active { transform: scale(0.94); }
+/* תיבת החיפוש בדף החיפוש: הפוקוס על הגלולה, לא על הקלט שבתוכה */
+html[data-tv] input:focus { outline: none; }
+
+/* ── העיצוב החדש: לוגו, תפריט תחתון, דפים ─────────────────────────────── */
+.zv-mark { display: inline-block; direction: ltr; font-family: 'Zovex Logo','Open Sans',Arial,sans-serif; font-style: italic;
+  font-weight: 800; letter-spacing: -0.035em; line-height: 1; white-space: nowrap; padding: .04em .1em .06em 0;
+  background: linear-gradient(168deg,#FAFBFC 0%,#CDD0D7 38%,#A8ABB4 62%,#DFE1E6 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.zv-mark b { font-size: 1.5em; font-weight: 800; line-height: .7; letter-spacing: -0.03em; }
+.zv-bnav__item { position: relative; -webkit-tap-highlight-color: transparent; }
+.zv-bnav__item::before { content: ''; position: absolute; top: -9px; left: 14%; right: 14%; height: 3px; border-radius: 0 0 9px 9px;
+  background: linear-gradient(90deg,transparent,#E01019 25%,#FF8A80 50%,#E01019 75%,transparent);
+  opacity: 0; transform: scaleX(.4); transition: opacity .2s ease, transform .28s cubic-bezier(.2,.9,.3,1); }
+.zv-bnav__item[data-on]::before { opacity: 1; transform: none; }
+.zv-bnav__item svg { transition: transform .28s cubic-bezier(.2,1.2,.5,1); }
+.zv-bnav__item[data-on] svg { transform: translateY(-1px) scale(1.06); }
+.zv-page { animation: zvPage .28s cubic-bezier(.2,.9,.3,1); }
+@keyframes zvPage { from { opacity: 0; transform: translateY(10px) } }
+.zv-pop { animation: zvPop .24s cubic-bezier(.2,.9,.3,1); }
+@keyframes zvPop { from { opacity: 0; transform: translateY(14px) scale(.96) } }
+.zv-lift { transition: background-color .15s ease, border-color .15s ease, transform .12s ease; }
+.zv-lift:hover { background-color: rgba(255,255,255,.07) !important; }
+.zv-in::placeholder { color: #858893; }
+.zv-in:focus { border-color: #E01019 !important; }
+
+/* ── החלקה בין הלשוניות (components/home/swipeTabs.js) ─────────────────
+   כל הלשוניות נשארות טעונות זו לצד זו. הנוכחית נמצאת בזרימת הדף, והשאר
+   מחכות מוסתרות וקבועות, כל אחת במקום הגלילה שלה. */
+.zv-tabs { position: relative; overflow-x: hidden; overflow-x: clip; }
+.zv-tab { position: relative; min-height: 100vh; background: #0A0A0C; touch-action: pan-y; }
+.zv-tab.off { position: fixed; inset: 0; z-index: 5; overflow: hidden; visibility: hidden; pointer-events: none; contain: layout paint; }
+.zv-tab.off.peek { visibility: visible; z-index: 6; will-change: transform; }
+.zv-tab.off:not(.peek):not(.warm) { content-visibility: hidden; }
+.zv-admin input::placeholder, .zv-admin textarea::placeholder { color: #6F727C; }
+.zv-admin input:focus, .zv-admin textarea:focus { border-color: #E01019 !important; }
+.zv-admin input, .zv-admin textarea { color: #F0F1F4; }
+
+/* ── מסך הכניסה: קיר הקולנוע מאחור, הלוגו במרכזו, הכפתורים למטה ─────────── */
+.zv-land { position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; direction: rtl; color: #F0F1F4;
+  background: #050506; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.zv-land__top { position: absolute; left: 0; right: 0; top: 30%; transform: translateY(-50%); display: flex; justify-content: center; pointer-events: none; }
+.zv-land__top img { width: min(82vw, 52vh, 460px); height: auto; }
+.zv-land__box { position: relative; width: 100%; max-width: 460px; padding: 54vh 24px max(20px, 3.4vh); text-align: center; }
+.zv-land__h { margin: 0; font-size: clamp(24px, 6.6vw, 32px); font-weight: 800; line-height: 1.2; }
+.zv-land__sub { margin: 6px 0 16px; font-size: 16px; color: #A9ACB6; }
+.zv-land__feats { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.zv-land__feats span { width: 42px; height: 42px; margin: 0 auto 7px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: #FF3A3C; background: rgba(224,16,25,.15); }
+.zv-land__feats b { display: block; font-size: 13.5px; font-weight: 700; }
+.zv-land__feats small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: #A9ACB6; }
+.zv-land__go { width: 100%; padding: 16px; font-size: 16.5px; display: flex; align-items: center; justify-content: center; gap: 11px; }
+.zv-land__skip { width: 100%; margin-top: 4px; padding: 13px; border: 0; background: none; color: #F0F1F4; font: 600 15px/1.3 inherit; font-family: inherit; cursor: pointer; }
+.zv-land__note { margin: 0; font-size: 12.5px; color: #858893; }
+
+/* ── ריבועי הפרופיל ─────────────────────────────────────────────────────── */
+.zv-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.zv-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 128px; padding: 16px 10px; border-radius: 24px; text-align: center; background: #111216; border: 1px solid rgba(255,255,255,.10); transition: background-color .12s ease; }
+.zv-tile:hover, .zv-tile:focus-visible { background: #17181C; }
+.zv-tile span { width: 46px; height: 46px; margin-bottom: 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #FF3A3C; background: rgba(224,16,25,.16); }
+.zv-tile b { font-size: 14.5px; font-weight: 700; color: #F0F1F4; }
+.zv-tile small { margin-top: 2px; font-size: 12.5px; color: #858893; }
+html[data-tv] .zv-tile:focus { outline: 4px solid #fff; outline-offset: 3px; }
+@media (max-height: 720px) and (max-width: 767px) {
+  .zv-land__top { top: 25%; }
+  .zv-land__top img { width: min(74vw, 44vh); }
+  .zv-land__box { padding-top: 45vh; padding-bottom: 14px; }
+  .zv-land__sub { margin: 4px 0 11px; }
+  .zv-land__feats { margin-bottom: 12px; }
+  .zv-land__feats span { width: 36px; height: 36px; margin-bottom: 5px; }
+  .zv-land__go { padding: 14px; }
+  .zv-land__skip { padding: 10px; }
+}
