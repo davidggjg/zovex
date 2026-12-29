@@ -30,6 +30,8 @@ if [ "${1:-}" != "--bot" ]; then
   mkdir -p "$LIB" && cp "$T"/build_drama_new.py "$T"/drama_art.py "$T"/drama_new.html "$LIB/"
   python3 "$T/patch_drama_build.py" "$BS" --py="$PY" || back "build_site.py שונה מהצפוי"
   if [ "$FIRST" = 1 ]; then cp -p "$SITE/index.html" "$SITE/old.html"; fi
+  # לפי החבר: מנקשה משודרת שני עד שישי. משתנה רק אם עדיין כתוב הערך הישן
+  sed -i 's/"מנקשה":"משודרת עכשיו"/"מנקשה":"שני עד שישי"/' "$BS" "$SITE/old.html" || back "עדכון ימי השידור נכשל"
   "$PY" "$LIB/build_drama_new.py" "$BASE" --live || back "הבנייה נכשלה"
   rm -rf "$LIB/__pycache__"; chmod -R a+rX "$SITE/posters" "$SITE/index.html" "$SITE/ver.txt" "$SITE/old.html"
   grep -q 'id="flag"' "$SITE/index.html" || back "הדף החדש לא תקין"

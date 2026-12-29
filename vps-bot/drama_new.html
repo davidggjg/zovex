@@ -39,7 +39,7 @@ h1,h2,h3{font-family:var(--disp);font-weight:400;line-height:1.12;text-wrap:bala
 .slide{flex:0 0 min(66vw,300px);min-width:0;scroll-snap-align:center;text-align:center}
 .slide .pic{will-change:transform;box-shadow:0 26px 54px -12px rgba(10,0,2,.8)}
 .slide .txt{--w:min(90vw,420px);width:var(--w);margin:14px calc(50% - var(--w)/2) 0;transition:opacity .35s}.slide:not(.on) .txt{opacity:0;pointer-events:none}
-.slide .txt h2{display:none}.slide p{margin:0 auto 14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:36ch;font-weight:600;text-shadow:0 1px 10px rgba(60,0,6,.9)}
+.slide .txt h2{display:none}.slide p{margin:0 auto 14px;max-width:36ch;text-wrap:balance;font-weight:600;text-shadow:0 1px 10px rgba(60,0,6,.9)}
 .acts{display:flex;gap:10px;justify-content:center}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 24px;border-radius:14px;font-weight:800;font-size:1.05rem;transition:transform .12s ease-out,background-color .2s;white-space:nowrap}
 .btn:active,.card:active,.tab:active,.chip:active{transform:scale(.97)}
@@ -93,7 +93,7 @@ h1,h2,h3{font-family:var(--disp);font-weight:400;line-height:1.12;text-wrap:bala
 @media (min-width:900px){
  body{padding-bottom:0}.bar{display:none}.brand{font-size:1.4rem;margin-inline-end:26px}.top nav{display:flex;gap:26px;margin-inline-end:auto}.top nav button{font-weight:700;padding:10px 0;border-bottom:3px solid transparent}.top nav .on{border-color:#fff}
  .hero{padding-top:92px}.moon{display:none}.reel{padding-inline:0;gap:0;margin-bottom:-38px}.dots{position:relative}.slide{flex:0 0 100%;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,27vw,400px);align-items:center;gap:64px;padding:12px clamp(56px,9vw,170px) 66px;text-align:start}
- .slide .pic{order:2}.slide .txt{width:auto;margin:0;max-width:520px}.slide .txt h2{display:block;font-size:clamp(3rem,5.4vw,5.2rem);text-shadow:0 3px 26px rgba(70,0,8,.55)}.slide p{font-size:1.2rem;-webkit-line-clamp:4;margin:16px 0 26px;max-width:44ch}.slide .acts{justify-content:start}.slide .cap{display:none}.slide .pic{aspect-ratio:1}
+ .slide .pic{order:2}.slide .txt{width:auto;margin:0;max-width:520px}.slide .txt h2{display:block;font-size:clamp(3rem,5.4vw,5.2rem);text-shadow:0 3px 26px rgba(70,0,8,.55)}.slide p{font-size:1.2rem;margin:16px 0 26px;max-width:44ch}.slide .acts{justify-content:start}.slide .cap{display:none}.slide .pic{aspect-ratio:1}
  .sec{padding-top:52px}.arr{display:inline-flex;gap:6px}.arr button{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--deep)}.arr button:hover{background:var(--line)}.rail,.grid{gap:18px}
  .week{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.week>div{grid-template-columns:1fr;align-content:start;padding:18px}.find{max-width:620px}
  .sheet{inset:50% auto auto 50%;width:min(900px,92vw);min-height:440px;border-radius:24px;transform:translate(-50%,-46%) scale(.96);opacity:0;display:grid;grid-template-columns:400px 1fr;padding:0;transition:transform .3s var(--ease),opacity .2s,visibility 0s .3s}.open .sheet{transform:translate(-50%,-50%);opacity:1;transition:transform .3s var(--ease),opacity .2s}
@@ -161,14 +161,14 @@ const track=(e,d)=>{ if(TRACK&&window.__track) window.__track(e,d); };
 const FK='turkish_dramas_favs'; let favs; try{favs=new Set(JSON.parse(localStorage.getItem(FK)||'[]'))}catch(e){favs=new Set()}
 const isFav=s=>s.links.some(l=>favs.has(l.u));
 const pic=(s,eager)=>`<img src="${esc(s.img)}" alt="" width="560" height="660" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async">`;
-const when=s=>!s.air?'':/עכשיו/.test(s.air)?'משודרת עכשיו':'פרק חדש ביום '+s.air;
+const when=s=>!s.air?'':/עכשיו/.test(s.air)?'משודרת עכשיו':s.days.length===1?'פרק חדש ביום '+s.days[0]:'משודרת '+s.air;
 const cap=(s,n)=>`<span class="cap">${n?`<i aria-hidden="true">${n}</i>`:''}<span><b>${esc(s.name)}</b><small class="${s.air?'day':''}">${esc(when(s)||(s.links.length>1?s.links.length+' עונות':s.tag||s.cat))}</small></span></span>`;
 const card=(s,n)=>`<button class="card pic" style="--c:${s.color}" data-s="${s.i}">${pic(s)}${cap(s,n)}</button>`;
 const watch=s=>s.links.map((l,i)=>`<a class="btn main" data-w="${s.i}" href="${esc(l.u)}" target="_blank" rel="noopener">${ic('play')}${l.t?'לצפייה ב'+esc(l.t):'לצפייה בטלגרם'}</a>`).join('');
 
 /* פתיח */
 const feat=S.filter(s=>s.sum&&/חדשות/.test(s.cat)).slice(0,7);
-$('reel').innerHTML=feat.map((s,i)=>`<article class="slide${i?'':' on'}"><button data-s="${s.i}" class="pic" style="--c:${s.color}" aria-label="${esc(s.name)}">${pic(s,i<2)}<span class="cap"><b>${esc(s.name)}</b></span></button><div class="txt"><h2>${esc(s.name)}</h2><p>${esc(s.sum)}</p><div class="acts"><a class="btn main" data-w="${s.i}" href="${esc(s.links[0].u)}" target="_blank" rel="noopener">${ic('play')}לצפייה</a><button class="btn ghost" data-s="${s.i}">על הסדרה</button></div></div></article>`).join('');
+$('reel').innerHTML=feat.map((s,i)=>`<article class="slide${i?'':' on'}"><button data-s="${s.i}" class="pic" style="--c:${s.color}" aria-label="${esc(s.name)}">${pic(s,i<2)}<span class="cap"><b>${esc(s.name)}</b></span></button><div class="txt"><h2>${esc(s.name)}</h2><p>${esc(s.lead)}</p><div class="acts"><a class="btn main" data-w="${s.i}" href="${esc(s.links[0].u)}" target="_blank" rel="noopener">${ic('play')}לצפייה</a><button class="btn ghost" data-s="${s.i}">על הסדרה</button></div></div></article>`).join('');
 $('dots').innerHTML=feat.map((s,i)=>`<button aria-label="${esc(s.name)}" class="${i?'':'on'}"><i></i></button>`).join('');
 const slides=[...$('reel').children], dots=[...$('dots').children];
 let lead=0;const io=new IntersectionObserver(es=>es.forEach(e=>{const i=slides.indexOf(e.target),on=e.intersectionRatio>.6;if(on)lead=i;slides[i].classList.toggle('on',on);dots[i].classList.toggle('on',on);slides[i].querySelector('.txt').inert=!on}),{root:$('reel'),threshold:[.5,.65,.9]});slides.forEach(s=>io.observe(s));
@@ -185,8 +185,8 @@ const sec=(t,body,o={})=>`<section class="sec" ${o.id?`id="${o.id}"`:''}><header
 const rail=(l,c='')=>`<div class="rail ${c}">${l}</div>`;
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const today=DAYS[['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(new Date().toLocaleDateString('en-US',{weekday:'short',timeZone:'Asia/Jerusalem'}))];
-const week=DAYS.map(d=>[d,S.filter(s=>s.air===d)]).filter(x=>x[1].length);
-const now=S.filter(s=>/עכשיו/.test(s.air||''));
+const week=DAYS.map(d=>[d,S.filter(s=>s.days.includes(d))]).filter(x=>x[1].length);
+const now=S.filter(s=>/עכשיו/.test(s.air||'')||s.days.length>1);
 $('secs').innerHTML=
  (week.length?sec('לוח השידורים',`<div class="week">${week.map(([d,l])=>`<div class="${d===today?'today':''}"><h3>יום ${d}${d===today?'<span>היום</span>':''}</h3><div class="wk">${l.map(s=>`<button class="row" data-s="${s.i}"><img src="${esc(s.img)}" alt="" loading="lazy" width="52" height="52">${esc(s.name)}</button>`).join('')}</div></div>`).join('')}</div>`,{id:'week'}):'')+
  (now.length?sec('משודרות עכשיו',rail(now.map(s=>card(s)).join('')),{rail:1}):'')+

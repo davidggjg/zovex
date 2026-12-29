@@ -36,11 +36,36 @@ def clean(s):
     return re.sub(r"\s+", " ", re.sub("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]", "", s)).strip()
 
 
+DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
+
+
+def days(v):
+    """ימי השידור מתוך הטקסט של החבר: "רביעי", "שני, רביעי", "שני עד שישי" או "כל יום"."""
+    if "כל יום" in v: return DAYS
+    one = "(" + "|".join(DAYS) + ")"
+    out = set(re.findall(one, v))
+    for a, b in re.findall(one + r"\s*(?:עד|[-–—])\s*(?:יום\s+)?" + one, v):
+        i, j = DAYS.index(a), DAYS.index(b)
+        out |= {DAYS[k % 7] for k in range(i, (j if j >= i else j + 7) + 1)}
+    return [d for d in DAYS if d in out]
+
+
+def lead(short, full):
+    """שורת הפתיחה בראש העמוד: תמיד משפט שלם. התקציר הקצר אם יש, אחרת המשפטים הראשונים."""
+    if short: return short
+    out = ""
+    for s in re.findall(r"[^.!?]+[.!?]*", full):
+        if out and len(out + s) > 120: break
+        out += s
+    return out.strip()
+
+
 def load(html):
     ch, logos = grab(html, "CHANNELS"), grab(html, "LOGOS")
     if not ch: sys.exit("❌ לא מצאתי סדרות ב-" + SRC.name + " — לא נגעתי בכלום")
     air, trail = grab(html, "AIRING"), grab(html, "TRAILERS")
-    sums = {**grab(html, "SUM"), **grab(html, "LONG"), **grab(html, "AIRSUM")}
+    short = grab(html, "SUM")
+    sums = {**short, **grab(html, "LONG"), **grab(html, "AIRSUM")}
     names = {c["name"] for c in ch}
     out = []
     for c in ch:
@@ -55,7 +80,7 @@ def load(html):
         if m: name, tag = m[1], m[2]
         cat = clean(c["category"])
         out.append({"name": name, "orig": n, "tag": tag, "cat": "סדרות חדשות" if "חדשות" in cat else cat, "links": links,
-                    "air": air.get(n, ""), "sum": sums.get(n) or sums.get(base, ""),
+                    "air": air.get(n, ""), "days": days(air.get(n, "")), "lead": lead(short.get(n) or short.get(base, ""), sums.get(n) or sums.get(base, "")), "sum": sums.get(n) or sums.get(base, ""),
                     "trailer": next((u for k, u in trail.items() if k in n), ""), "logo": logos.get(c["link"], "")})
     seen = collections.Counter(s["name"] for s in out)
     for i, s in enumerate(out):
