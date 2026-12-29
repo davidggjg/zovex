@@ -34,7 +34,7 @@ t = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", sh("journalctl", "-u",
 if t: urls.append(t[-1] + "/new/")
 ok = False
 for u in urls:
-    try: good = "id=\"ogee\"" in urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=15).read().decode()
+    try: good = "id=\"flag\"" in urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=15).read().decode()
     except Exception: good = False
     ok |= good; print(("✅ " if good else "… לא נענה מכאן: ") + u)
 if not ok: print("לפתוח את הכתובת הרגילה של האתר ולהוסיף בסוף: /new/")

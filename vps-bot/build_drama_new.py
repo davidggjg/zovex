@@ -9,11 +9,6 @@ from drama_art import poster
 
 BASE = Path(sys.argv[1] if len(sys.argv) > 1 else "/var/www/drama")
 SITE, OUT = BASE / "site", BASE / "site" / "new"
-TILE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 46"><rect width="46" height="46" fill="#f8efdf"/>'
-        '<path d="M0 0Q23 14 46 0Q32 23 46 46Q23 32 0 46Q14 23 0 0Z" fill="#0b5f86"/>'
-        '<path d="M23 9c3 5 5 8 5 13s-2 9-5 10c-3-1-5-5-5-10s2-8 5-13z" fill="#e5482d"/>'
-        '<path d="M14 14c-1 9 2 16 9 18-1-7-4-13-9-18zM32 14c1 9-2 16-9 18 1-7 4-13 9-18z" fill="#3cc3bd"/>'
-        '<path d="M23 32v6" stroke="#3cc3bd" stroke-width="2"/><circle cy="23" r="4" fill="#e5482d"/><circle cx="46" cy="23" r="4" fill="#e5482d"/></svg>')
 
 
 def grab(html, name):
@@ -77,17 +72,19 @@ def main():
         src = SITE / "channel_logos" / s.pop("logo")
         s["img"], s["color"] = "../icon-512.png", "#123a52"
         if not src.is_file(): bad += 1; continue
-        f = hashlib.md5(f"{src.name}{src.stat().st_size}v2".encode()).hexdigest()[:12] + ".webp"
+        f = hashlib.md5(f"{src.name}{src.stat().st_size}v4".encode()).hexdigest()[:12] + ".webp"
         try:
             if f not in colors or not (OUT / "img" / f).exists():
-                colors[f] = "#%02x%02x%02x" % tuple(int(v * .75) for v in poster(src, OUT / "img" / f))
+                colors[f] = "#%02x%02x%02x" % tuple(v for v in poster(src, OUT / "img" / f))
             s["img"], s["color"] = "img/" + f, colors[f]
         except Exception as e:                                # תמונה פגומה לא מפילה את הבנייה
             bad += 1; s["img"] = "../channel_logos/" + quote(src.name); print("⚠️", src.name, type(e).__name__)
+    used = {Path(s["img"]).name for s in series}                # תמונות מבנייה קודמת
+    for old in (OUT / "img").glob("*.webp"):
+        if old.name not in used: old.unlink(); colors.pop(old.name, None)
     cf.write_text(json.dumps(colors))
     data = json.dumps({"series": series, "top": top(series)}, ensure_ascii=False).replace("<", "\\u003c")
     t = (Path(__file__).resolve().parent / "drama_new.html").read_text(encoding="utf-8")
-    t = t.replace("var(--tile)", 'url("data:image/svg+xml,' + quote(TILE) + '")')
     t = t.replace("__ROBOTS__", '<meta name="robots" content="noindex,nofollow">')
     t = t.replace("__TG__", '<script src="https://telegram.org/js/telegram-web-app.js"></script>\n<script>try{const w=Telegram.WebApp;w.ready();w.expand();w.BackButton.onClick(()=>close())}catch(e){}</script>')
     t = t.replace("__TRACK__", "false").replace("__DATA__", data)      # תצוגה מקדימה: לא נספרת בסטטיסטיקה
