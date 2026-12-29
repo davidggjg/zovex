@@ -1,14 +1,30 @@
 #!/usr/bin/env python3
 # עולם הדרמות · בונה את העיצוב החדש בכתובת פנימית <האתר>/new/. האתר הרגיל לא משתנה.
-#   python3 build_drama_new.py [/var/www/drama]      הנתונים נקראים מ-site/index.html הקיים, אז להריץ שוב אחרי כל עדכון
+#   python3 build_drama_new.py [/var/www/drama]           תצוגה מקדימה ב-/new/
+#   python3 build_drama_new.py [/var/www/drama] --live    האתר עצמו. build_site.py קורא לזה לבד, אחרי שהוא כותב את site/old.html
 import collections, hashlib, json, os, re, sys
 from pathlib import Path
 from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from drama_art import poster
 
-BASE = Path(sys.argv[1] if len(sys.argv) > 1 else "/var/www/drama")
-SITE, OUT = BASE / "site", BASE / "site" / "new"
+LIVE = "--live" in sys.argv
+BASE = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), "/var/www/drama"))
+SITE = BASE / "site"
+OUT, IMG, UP = (SITE, "posters", "") if LIVE else (SITE / "new", "img", "../")
+SRC = SITE / "old.html" if (SITE / "old.html").exists() else SITE / "index.html"      # מקור הנתונים: הפלט של build_site.py
+TG = """<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>try{const w=Telegram.WebApp;w.ready();w.expand();w.BackButton.onClick(()=>close());if(w.initData){w.disableVerticalSwipes&&w.disableVerticalSwipes();w.setHeaderColor&&w.setHeaderColor('#a50812')}}catch(e){}</script>"""
+# אותה סטטיסטיקה של האתר הקיים: אותם אירועים ואותו מזהה מוצפן
+STATS = """
+<script>(()=>{
+ const own=()=>{let u=localStorage.getItem('drama_uuid');if(!u){u='w-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('drama_uuid',u)}return u};
+ const who=(async()=>{try{const id=Telegram.WebApp.initDataUnsafe.user.id,h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('drama-bot:v1:'+id));return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,12)}catch(e){}try{return own()}catch(e){return'anon'}})();
+ window.__track=(ev,d)=>{who.then(u=>{const b=JSON.stringify(d?{ev,u,d}:{ev,u});if(!(navigator.sendBeacon&&navigator.sendBeacon('/api/track',new Blob([b],{type:'application/json'}))))fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(()=>{})}).catch(()=>{})};
+ __track('webapp_open');try{if(!sessionStorage.getItem('drama_session')){sessionStorage.setItem('drama_session','1');__track('webapp_session')}}catch(e){}
+ /* טלגרם שומר דפים ישנים: אם יש גרסה חדשה, נטענת לבד */
+ fetch('ver.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();if(/^[0-9a-f]{8}$/.test(v)&&v!=='__VER__'&&new URLSearchParams(location.search).get('v')!==v&&!cur)location.replace(location.pathname+'?v='+v+location.hash)}).catch(()=>{});
+})()</script>"""
 
 
 def grab(html, name):
@@ -22,7 +38,7 @@ def clean(s):
 
 def load(html):
     ch, logos = grab(html, "CHANNELS"), grab(html, "LOGOS")
-    if not ch: sys.exit("❌ לא מצאתי סדרות ב-site/index.html — לא נגעתי בכלום")
+    if not ch: sys.exit("❌ לא מצאתי סדרות ב-" + SRC.name + " — לא נגעתי בכלום")
     air, trail = grab(html, "AIRING"), grab(html, "TRAILERS")
     sums = {**grab(html, "SUM"), **grab(html, "LONG"), **grab(html, "AIRSUM")}
     names = {c["name"] for c in ch}
@@ -61,34 +77,43 @@ def top(series):
     return [ids[n] for n, _ in c.most_common(40) if n in ids][:10]
 
 
+def write(path, text):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8"); tmp.chmod(0o644); os.replace(tmp, path)
+
+
 def main():
-    html = (SITE / "index.html").read_text(encoding="utf-8")
+    html = SRC.read_text(encoding="utf-8")
     series = load(html)
-    (OUT / "img").mkdir(parents=True, exist_ok=True)
-    cf = OUT / "img" / "colors.json"
+    (OUT / IMG).mkdir(parents=True, exist_ok=True)
+    cf = OUT / IMG / "colors.json"
     colors = json.loads(cf.read_text()) if cf.exists() else {}
     bad = 0
     for s in series:
         src = SITE / "channel_logos" / s.pop("logo")
-        s["img"], s["color"] = "../icon-512.png", "#123a52"
+        s["img"], s["color"] = UP + "icon-512.png", "#123a52"
         if not src.is_file(): bad += 1; continue
         f = hashlib.md5(f"{src.name}{src.stat().st_size}v4".encode()).hexdigest()[:12] + ".webp"
         try:
-            if f not in colors or not (OUT / "img" / f).exists():
-                colors[f] = "#%02x%02x%02x" % tuple(v for v in poster(src, OUT / "img" / f))
-            s["img"], s["color"] = "img/" + f, colors[f]
+            if f not in colors or not (OUT / IMG / f).exists():
+                colors[f] = "#%02x%02x%02x" % tuple(v for v in poster(src, OUT / IMG / f))
+            s["img"], s["color"] = IMG + "/" + f, colors[f]
         except Exception as e:                                # תמונה פגומה לא מפילה את הבנייה
-            bad += 1; s["img"] = "../channel_logos/" + quote(src.name); print("⚠️", src.name, type(e).__name__)
+            bad += 1; s["img"] = UP + "channel_logos/" + quote(src.name); print("⚠️", src.name, type(e).__name__)
     used = {Path(s["img"]).name for s in series}                # תמונות מבנייה קודמת
-    for old in (OUT / "img").glob("*.webp"):
+    for old in (OUT / IMG).glob("*.webp"):
         if old.name not in used: old.unlink(); colors.pop(old.name, None)
     cf.write_text(json.dumps(colors))
     data = json.dumps({"series": series, "top": top(series)}, ensure_ascii=False).replace("<", "\\u003c")
     t = (Path(__file__).resolve().parent / "drama_new.html").read_text(encoding="utf-8")
-    t = t.replace("__ROBOTS__", '<meta name="robots" content="noindex,nofollow">')
-    t = t.replace("__TG__", '<script src="https://telegram.org/js/telegram-web-app.js"></script>\n<script>try{const w=Telegram.WebApp;w.ready();w.expand();w.BackButton.onClick(()=>close())}catch(e){}</script>')
-    t = t.replace("__TRACK__", "false").replace("__DATA__", data)      # תצוגה מקדימה: לא נספרת בסטטיסטיקה
-    tmp = OUT / "index.html.tmp"; tmp.write_text(t, encoding="utf-8"); os.replace(tmp, OUT / "index.html")
+    t = t.replace("__ROBOTS__", '<link rel="manifest" href="manifest.json">' if LIVE else '<meta name="robots" content="noindex,nofollow">')
+    t = t.replace('href="../icon', f'href="{UP}icon').replace("__TG__", TG + (STATS if LIVE else ""))
+    t = t.replace("__TRACK__", "true" if LIVE else "false").replace("__DATA__", data)      # תצוגה מקדימה לא נספרת
+    ver = hashlib.md5(t.encode()).hexdigest()[:8]
+    write(OUT / "index.html", t.replace("__VER__", ver))
+    if LIVE:
+        write(OUT / "ver.txt", ver)
+        if (SITE / "new").is_dir(): write(SITE / "new" / "index.html", '<!doctype html><meta charset="utf-8"><title>עולם הדרמות</title><script>location.replace("../"+location.hash)</script>')
     print(f"✅ {len(series)} סדרות · {bad} בלי תמונה · {OUT}/index.html")
 
 
