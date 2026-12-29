@@ -11,7 +11,7 @@ from pyrogram.errors import BadRequest, FloodWait, Forbidden
 EVERY = 60                  # שניות בין בדיקות
 WINDOW = 48 * 3600          # וידאו ישן מזה לא נשלח לבד
 RETRY = 600                 # אחרי שטלגרם סירב, ניסיון חוזר כל 10 דקות
-LIMIT = 20                  # כמה קבצים אחרונים בודקים מכל סוג
+HISTORY = 40                # כמה הודעות אחרונות קוראים כדי למצוא בהן וידאו
 KEEP = 300                  # כמה רשומות נשמרות
 FIELDS = ("account", "sender", "sender_user", "channel", "link", "template")
 
@@ -109,8 +109,27 @@ async def _client():
     raise RuntimeError("החשבון לא מחובר לבריכה כרגע (אחרי הפעלה מחדש זה לוקח כמה דקות)")
 
 
+_synced = False
+
+
 async def _peers(c):
-    """מוודא שהחשבון מכיר את השולח ואת הערוץ. מזהים לפי מספר; שם המשתמש הוא רק דרך למצוא אותו."""
+    """מוודא שהחשבון מכיר את השולח ואת הערוץ. אם לא — סורק פעם אחת את רשימת הצ'אטים
+    (כמו שאר הקוד עושה ל-userbot אחרי restart) ומנסה שוב."""
+    global _synced
+    try:
+        await _resolve_both(c)
+        return
+    except RuntimeError:
+        if _synced:
+            raise
+    async for _ in c.get_dialogs(limit=500):
+        pass
+    _synced = True
+    await _resolve_both(c)
+
+
+async def _resolve_both(c):
+    """מזהים לפי מספר; שם המשתמש הוא רק דרך למצוא את השולח."""
     try:
         await c.resolve_peer(_cfg["sender"])
     except (FloodWait, OSError):
@@ -133,15 +152,16 @@ async def _peers(c):
 
 
 async def _videos(c):
-    """וידאו שהשולח שלח לחשבון, מהחדש לישן. טקסט לא נמשך."""
-    found = {}
-    for f in (enums.MessagesFilter.VIDEO, enums.MessagesFilter.DOCUMENT):
-        async for m in c.search_messages(_cfg["sender"], filter=f, from_user=_cfg["sender"], limit=LIMIT):
-            is_video = m.video or (m.document and str(m.document.mime_type or "").startswith("video/"))
-            if is_video and not m.outgoing and m.from_user and m.from_user.id == _cfg["sender"] \
-                    and m.chat and m.chat.id == _cfg["sender"]:
-                found[m.id] = m
-    return [found[i] for i in sorted(found, reverse=True)]
+    """וידאו שהשולח שלח לחשבון, מהחדש לישן. קוראים את היסטוריית הצ'אט ומסננים וידאו;
+    טקסט וכל השאר לא נשלחים. messages.Search נזנח כי הוא מחזיר INPUT_FILTER_INVALID
+    על חלק מהצ'אטים הפרטיים. בצ'אט פרטי כל הודעה נכנסת היא מהשולח ממילא."""
+    out = []
+    async for m in c.get_chat_history(_cfg["sender"], limit=HISTORY):
+        if m.outgoing:
+            continue
+        if m.video or (m.document and str(m.document.mime_type or "").startswith("video/")):
+            out.append(m)
+    return out
 
 
 def _key(m):
@@ -264,12 +284,7 @@ async def _panel(req: Req, request: Request):
         try:
             async with _lock:
                 c = await _client()
-                try:
-                    await _peers(c)
-                except RuntimeError:                # אחרי הפעלה מחדש: רשימת הצ'אטים ממלאת מזהים, כמו ב-_resolve_peer
-                    async for _ in c.get_dialogs(limit=500):
-                        pass
-                    await _peers(c)
+                await _peers(c)                     # מסנכרן צ'אטים לבד אם צריך
                 vids = await _videos(c)
                 if req.action == "send":
                     m = next((x for x in vids if x.id == req.id), None)

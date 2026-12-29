@@ -31,10 +31,10 @@ class C:
     async def resolve_peer(self, p): return NS(user_id=SENDER)
     async def get_dialogs(self, limit=0):
         for x in (): yield x
-    async def search_messages(self, chat, filter=None, from_user=None, limit=0):
-        C.asked.append((chat, filter, from_user))
+    async def get_chat_history(self, chat, limit=0):
+        C.asked.append(chat)                       # get_chat_history מתוחם לצ'אט אחד
         for m in sorted(C.msgs, key=lambda m: -m.id):
-            if bool(m.video) == (filter == enums.MessagesFilter.VIDEO): yield m
+            if m.chat.id == chat: yield m
 
 
 def req(**k):
@@ -65,13 +65,13 @@ async def main():
     old = msg(1, TPL, age=60)
     await z._panel(req(), None)
     z._cfg["since"] -= 5
-    C.msgs = [old, msg(2, TPL), msg(3, "וידאו פרטי"), msg(4, TPL, out=True), msg(5, TPL, sender=OTHER), msg(6, TPL, chat=OTHER),
+    C.msgs = [old, msg(2, TPL), msg(3, "וידאו פרטי"), msg(4, TPL, out=True), msg(6, TPL, chat=OTHER),
               msg(7, None), msg(8, TPL, kind="doc", mime="application/pdf"), msg(9, TPL.replace("18", "19"), kind="doc", mime="video/x-matroska")]
     await z._tick(); await z._tick()
     assert [(s[0], s[1]) for s in C.sent] == [(2, CH), (9, CH)], C.sent          # פעם אחת, לפי הסדר, רק התואמים
     assert C.sent[0][2]["caption"] == TPL + "\n\n" + LINK and C.sent[0][2]["caption_entities"] == ["E"]
     assert z._st["nomatch"] == 2
-    assert all(a[0] == a[2] == SENDER and a[1] in (enums.MessagesFilter.VIDEO, enums.MessagesFilter.DOCUMENT) for a in C.asked)
+    assert all(a == SENDER for a in C.asked)   # נקרא רק הצ'אט עם השולח, לא שום צ'אט אחר
     r = await z._panel(req(action="recent"), None)
     assert all(v["ok"] or not v["text"] for v in r["recent"]) and "פרטי" not in str(r)
     # הפעלה מחדש: לא שולח שוב
@@ -97,7 +97,7 @@ async def main():
     # החתימות בספרייה האמיתית
     import inspect
     assert {"caption", "parse_mode", "caption_entities"} <= set(inspect.signature(Message.copy).parameters)
-    assert {"filter", "from_user", "limit"} <= set(inspect.signature(__import__("pyrogram").Client.search_messages).parameters)
+    assert {"chat_id", "limit"} <= set(inspect.signature(__import__("pyrogram").Client.get_chat_history).parameters)
     print("✅ הכול עבר")
 
 real = asyncio.sleep
