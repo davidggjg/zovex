@@ -1,14 +1,15 @@
 """בוט השליטה. רק קורא מצב וכותב בקשות, ולכן לא יכול לעצור העברות בטעות."""
 import html
+import http.client
 import io
 import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 import uuid
 
 from . import config as C
@@ -18,11 +19,67 @@ log = logging.getLogger("bot")
 esc = lambda s: html.escape(str(s))
 
 
-class Api:
-    def __init__(self, token):
-        self.base = "%s/bot%s/" % (C.BOT_API, token)
+class Conn(http.client.HTTPSConnection):
+    """IPv4 קודם. בשרת עם IPv6 שבור כל פנייה הייתה מחכה עד סוף הזמן לפני שניסתה את הכתובת השנייה."""
 
-    def __call__(self, method, photo=None, _timeout=30, **kw):
+    def connect(self):
+        err = None
+        for a in sorted(socket.getaddrinfo(self.host, self.port, 0, socket.SOCK_STREAM), key=lambda a: a[0] != socket.AF_INET):
+            s = None
+            try:
+                s = socket.socket(*a[:3])
+                s.settimeout(5)
+                s.connect(a[4])
+                self.sock = self._context.wrap_socket(s, server_hostname=self.host)
+                self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                return
+            except OSError as e:
+                err = e
+                if s:
+                    s.close()
+        raise NoConnect(str(err))
+
+
+class NoConnect(OSError):
+    pass
+
+
+class Api:
+    """חיבור פתוח קבוע לכל תהליכון, כדי לא ללחוץ יד מחדש עם טלגרם בכל הודעה."""
+
+    def __init__(self, token):
+        u = urllib.parse.urlsplit(C.BOT_API)
+        self.host, self.base, self.tls = u.netloc, "%s/bot%s/" % (u.path.rstrip("/"), token), u.scheme == "https"
+        self.my = threading.local()
+        self.quiet_until = 0      # טלגרם ביקשה להאט: רענוני רקע מדלגים, לחיצות לא
+
+    def post(self, path, body, ctype, timeout):
+        for attempt in range(3):
+            c, used = getattr(self.my, "c", None), True
+            if c is None or time.time() - self.my.t > 50:
+                if c:
+                    c.close()
+                c, used = (Conn if self.tls else http.client.HTTPConnection)(self.host, timeout=5), False
+            try:
+                if not c.sock:
+                    c.connect()
+                c.sock.settimeout(timeout)
+                c.request("POST", path, body, {"Content-Type": ctype})
+                r = c.getresponse()
+                d = r.read()
+                self.my.c, self.my.t = c, time.time()
+                return r.status, d
+            except (OSError, http.client.HTTPException) as e:
+                c.close()
+                self.my.c = None
+                # מנסים שוב רק כשבטוח שהבקשה לא טופלה: לא היה חיבור, או שחיבור ישן כבר נסגר
+                if attempt == 2 or not (isinstance(e, NoConnect) or used and isinstance(
+                        e, (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError))):
+                    raise
+
+    def __call__(self, method, photo=None, _timeout=12, _bg=False, **kw):
+        if _bg and time.time() < self.quiet_until:
+            return None
         if photo is None:
             body, ctype = json.dumps(kw).encode(), "application/json"
         else:
@@ -34,22 +91,26 @@ class Api:
             out += ('--%s\r\nContent-Disposition: form-data; name="photo"; filename="qr.png"\r\n'
                     'Content-Type: image/png\r\n\r\n' % b).encode() + photo + ("\r\n--%s--\r\n" % b).encode()
             body, ctype = out, "multipart/form-data; boundary=" + b
-        req = urllib.request.Request(self.base + method, body, {"Content-Type": ctype})
-        try:
-            with urllib.request.urlopen(req, timeout=_timeout) as r:
-                return json.load(r)["result"]
-        except urllib.error.HTTPError as e:
+        for again in (True, False):
+            t = time.time()
             try:
-                d = json.load(e)
-            except ValueError:
-                d = {}
+                code, raw = self.post(self.base + method, body, ctype, _timeout)
+                d = json.loads(raw)
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                log.warning("%s: %s אחרי %.1f שניות", method, type(e).__name__, time.time() - t)
+                return None
+            if d.get("ok"):
+                if method != "getUpdates" and time.time() - t > 3:
+                    log.warning("%s: איטי, %.1f שניות", method, time.time() - t)
+                return d["result"]
             if "not modified" not in d.get("description", ""):
-                log.warning("%s: %s", method, d.get("description", e.code))
-            if e.code in (409, 429):
-                time.sleep(min(30, d.get("parameters", {}).get("retry_after", 3)))
-            return None
-        except (OSError, ValueError) as e:
-            log.warning("%s: %s", method, type(e).__name__)
+                log.warning("%s: %s", method, d.get("description", code))
+            wait = (d.get("parameters") or {}).get("retry_after", 3)
+            if code == 429:
+                self.quiet_until = time.time() + wait + 5
+                if again and not _bg and wait <= 10:
+                    time.sleep(wait)
+                    continue
             return None
 
 
@@ -118,6 +179,26 @@ def worker_alive(db):
     return time.time() - float(db.get("heartbeat", 0)) < 30
 
 
+def remains(db):
+    """מה נשאר, בנפרד לפרימיום ולרגילים, וכמה עוד יעלה היום."""
+    L = ["", "<b>נשאר לגבות</b>"]
+    for big, title in ((True, "⭐ פרימיום (מעל 2GB)"), (False, "📄 רגילים")):
+        r = db.one("SELECT COUNT(*) n,COALESCE(SUM(size),0) b FROM files WHERE status IN ('pending','working') AND (size>?)=?",
+                   C.LIMIT, int(big))
+        if not r["n"]:
+            L.append("%s: <b>הכול עלה</b> ✅" % title)
+            continue
+        L.append("%s: <b>%d</b> קבצים (%s)" % (title, r["n"], size(r["b"])))
+        if db.paced:
+            done, cap = db.today(big), db.quota(big)
+            more = min(r["n"], max(0, cap - done))
+            days = -(-r["n"] // db.base(big))
+            L.append("     היום עלו %d מתוך %d, %s · %s" % (
+                done, cap, "עוד %d היום" % more if more else "ממשיך מחר",
+                "עוד כ-%d ימים" % days if days > 1 else "יסתיים תוך יממה"))
+    return L
+
+
 def home(db):
     s, on = db.stats(), db.running
     accs = db.all("SELECT * FROM accounts")
@@ -137,20 +218,15 @@ def home(db):
         p = s["done"][1] / tb if tb else s["done"][0] / total
         L += ["%s %.*f%%" % (bar(p), 1 if p < .1 else 0, p * 100), "",
               "הושלמו: <b>%d</b> מתוך %d" % (s["done"][0], total),
-              "נשארו: %d (%s)" % (s["pending"][0] + s["working"][0], size(left))]
+              "נשארו: %d (%s)" % (s["pending"][0] + s["working"][0], size(left))] + remains(db)
         if db.paced:
-            n, big_n = (db.one("SELECT COUNT(*) n FROM files WHERE status IN ('pending','working') AND (size>?)=?",
-                               C.LIMIT, b)["n"] for b in (0, 1))
-            L += ["", "היום: רגילים <b>%d/%d</b> · גדולים <b>%d/%d</b>" % (
-                db.today(False), db.quota(False), db.today(True), db.quota(True))]
-            days = max(-(-n // db.base(False)), -(-big_n // db.base(True)))
-            if days:
-                L.append("בקצב הזה יסתיים בעוד כ-%d ימים" % days if days > 1 else "בקצב הזה יסתיים תוך יממה")
+            n = db.one("SELECT COUNT(*) n FROM files WHERE status IN ('pending','working') AND size<=?", C.LIMIT)["n"]
+            L.append("")
             if n and accs and all(a["premium"] for a in accs):
                 L.append("⚠️ הקבצים הרגילים מחכים לחשבון רגיל")
         elif speed:
             # כל קובץ עובר פעמיים: הורדה ואז העלאה
-            L += ["מהירות: %s/ש׳" % size(speed), "זמן משוער: %s" % span(left * 2 / speed)]
+            L += ["", "מהירות: %s/ש׳" % size(speed), "זמן משוער: %s" % span(left * 2 / speed)]
         if s["skipped"][0]:
             L.append("נמחקו מהמקור לפני הגיבוי: %d" % s["skipped"][0])
     if on and accs and not db.get("scanned"):
@@ -311,6 +387,7 @@ class Bot:
         self.api, self.db = api, db
         self.lock = threading.RLock()
         self.live = {}      # chat -> [message_id, screen, until, last_text]
+        self.last = {}      # chat -> (מונה, message_id, מסך אחרון שנשלח בלחיצה)
         self.qr = {}        # login id -> [message_id, rev, status, info]
         self.typed = {}     # login id -> ספרות שהוקלדו בכפתורים, רק בזיכרון
 
@@ -325,13 +402,16 @@ class Bot:
         text, kb = page or self.view(scr)
         kw = dict(chat_id=chat, text=text, parse_mode="HTML", reply_markup={"inline_keyboard": kb},
                   link_preview_options={"is_disabled": True})
+        n = self.last.get(chat, (0,))[0] + 1
+        self.last[chat] = (n, mid, kw)
         if mid:
             self.api("editMessageText", message_id=mid, **kw)
         else:
             r = self.api("sendMessage", **kw)
             mid = r and r["message_id"]
+            self.last[chat] = (n, mid, kw)
         if mid and page is None:
-            self.live[chat] = [mid, scr, time.time() + 900, (text, kb)]
+            self.live[chat] = [mid, scr, time.time() + 600, (text, kb)]
         else:
             self.live.pop(chat, None)
 
@@ -341,8 +421,12 @@ class Bot:
                 q = u["callback_query"]
                 if q["from"]["id"] not in C.MANAGERS or not q.get("message"):
                     return self.api("answerCallbackQuery", callback_query_id=q["id"], text="אין לך גישה")
+                quick = q["data"].partition(":")[0] in ("home", "where", "accs", "errs", "set", "acc", "snz", "ex", "stop", "rm")
+                if quick:        # רק מעבר מסך: משחררים את הכפתור מיד
+                    self.api("answerCallbackQuery", callback_query_id=q["id"])
                 note = self.press(q["message"]["chat"]["id"], q["message"]["message_id"], q["data"])
-                self.api("answerCallbackQuery", callback_query_id=q["id"], text=note or "")
+                if not quick:
+                    self.api("answerCallbackQuery", callback_query_id=q["id"], text=note or "")
             elif "message" in u:
                 m = u["message"]
                 if m["chat"]["type"] != "private":
@@ -352,7 +436,7 @@ class Bot:
                     return self.api("sendMessage", chat_id=chat, text="זה בוט פרטי.")
                 l = self.db.one("SELECT * FROM logins WHERE chat=? AND created>? AND status IN "
                                 "('password','phone','code') ORDER BY id DESC", chat, time.time() - 900)
-                if (m.get("text") or "").startswith("/"):
+                if l and (m.get("text") or "").startswith("/"):
                     self.db.x("UPDATE logins SET status='cancelled' WHERE chat=? AND status='phone'", chat)
                 text = m.get("text") or (m.get("contact") or {}).get("phone_number")
                 if l and text and not text.startswith("/"):
@@ -492,24 +576,36 @@ class Bot:
         return note
 
     def tick(self):
-        """עדכון חי של המסך הפתוח, קודי QR והתראות."""
+        """עדכון חי של המסך הפתוח, קודי QR והתראות. הנעילה רק לקריאת המצב: בזמן הפנייה לטלגרם לחיצות נענות."""
         with self.lock:
             db = self.db
             for l in db.all("SELECT * FROM logins WHERE created>? AND status<>'new'", time.time() - 1200):
                 self.login_step(l)
-            for e in db.all("SELECT * FROM events ORDER BY id"):
-                for m in C.MANAGERS:
-                    self.api("sendMessage", chat_id=m, text=e["text"])
-                db.x("DELETE FROM events WHERE id=?", e["id"])
+            events = db.all("SELECT * FROM events ORDER BY id")
+            if events:
+                db.x("DELETE FROM events WHERE id<=?", events[-1]["id"])
+            edits = []
             for chat, v in list(self.live.items()):
                 if time.time() > v[2]:
                     del self.live[chat]
                 elif v[1] in ("home", "where") or v[1].startswith(("acc:", "snz:", "ex")):
                     page = self.view(v[1])
                     if page != v[3]:
-                        self.show(chat, v[0], v[1])
-                        if chat in self.live:
-                            self.live[chat][2] = v[2]
+                        edits.append((chat, v, page, self.last.get(chat, (0,))[0]))
+        for e in events:
+            for m in C.MANAGERS:
+                self.api("sendMessage", chat_id=m, text=e["text"])
+        for chat, v, page, n in edits:
+            if self.last.get(chat, (0,))[0] != n:       # בינתיים נלחץ כפתור, המסך כבר אחר
+                continue
+            self.api("editMessageText", _bg=True, chat_id=chat, message_id=v[0], text=page[0], parse_mode="HTML",
+                     reply_markup={"inline_keyboard": page[1]}, link_preview_options={"is_disabled": True})
+            with self.lock:
+                now = self.last.get(chat, (0,))
+                if now[0] == n:
+                    v[3] = page
+                elif now[1] == v[0]:                    # נלחץ באמצע הרענון: מוודאים שהמסך שנבחר הוא האחרון
+                    self.api("editMessageText", message_id=now[1], **now[2])
 
     def login_step(self, l):
         if l["status"] in ("phone", "checking"):     # הבוט עצמו כבר ענה
@@ -561,7 +657,7 @@ class Bot:
                     self.tick()
                 except Exception:
                     log.exception("tick")
-                time.sleep(4 if not self.db.one(
+                time.sleep(5 if not self.db.one(
                     "SELECT 1 FROM logins WHERE created>? AND status IN ('new','qr','password','code','checking')",
                     time.time() - 660) else 1)
         threading.Thread(target=ticker, daemon=True).start()
@@ -574,13 +670,16 @@ class Bot:
                 continue
             for u in ups:
                 offset = u["update_id"] + 1
+                t = time.time()
                 try:
                     self.update(u)
                 except Exception:
                     log.exception("update")
+                if time.time() - t > 3:
+                    log.warning("לחיצה טופלה לאט, %.1f שניות", time.time() - t)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     C.make_dirs()
-    Bot(Api(C.BOT_TOKEN), DB(C.DB_PATH)).run()
+    Bot(Api(C.BOT_TOKEN), DB(C.DB_PATH, light=True)).run()

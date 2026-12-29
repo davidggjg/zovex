@@ -157,7 +157,7 @@ async def main():
     runners, tasks, logins = {}, {}, {}
     scan = asyncio.ensure_future(scanner(db, runners))
     while not stop.is_set():
-        db.put("heartbeat", time.time())
+        db.beat()
         for id, t in list(tasks.items()):
             if t.done():
                 if not t.cancelled() and t.exception():

@@ -1,4 +1,4 @@
-import asyncio, collections, os, pathlib, random, sys, tempfile, time, unittest
+import asyncio, collections, os, pathlib, random, sys, tempfile, threading, time, unittest
 from types import SimpleNamespace as NS
 os.environ["DATA_DIR"] = tempfile.mkdtemp()
 os.environ.update(SOURCE_ID="-1001", BACKUP_ID="-1002", MANAGERS="11 12 13 14", API_ID="1")
@@ -111,7 +111,7 @@ class Tests(unittest.TestCase):
         first = sm.index(1); s.assertTrue(all(sm[k] == sm[k + 3] for k in range(5, len(sm) - 3)), sm)
         s.assertEqual(sorted(collections.Counter(sm).values()), [13, 13, 14])
         self_why = {a["id"]: a["detail"] for a in db.all("SELECT * FROM accounts")}
-        s.assertEqual(set(self_why.values()), {"המכסה להיום הושלמה"}); s.assertIn("40/40", bot.home(db)[0]); s.assertIn("10/10", bot.home(db)[0])
+        s.assertEqual(set(self_why.values()), {"המכסה להיום הושלמה"}); s.assertIn("40 מתוך 40", bot.home(db)[0]); s.assertIn("10 מתוך 10", bot.home(db)[0])
         db.recover(); s.go(w, db, .5, ids=(1, 2, 3, 100), until_done=False); s.assertEqual(len(w.who), 50)   # הפעלה מחדש לא מאפסת
         db.x("UPDATE files SET done_at=done_at-86400"); s.go(w, db, 6, ids=(1, 2, 3, 100)); s.assertEqual(db.stats()["done"][0], 72)   # למחרת
 
@@ -143,7 +143,7 @@ class Tests(unittest.TestCase):
         w, db = s.paced(small=80, big=16); db.put("running", 1); ids = (1, 2, 3, 100); n = lambda k: sum(x[0] == k for _, x in w.who)
         s.go(w, db, 4, ids=ids, until_done=False); s.assertEqual((n("s"), n("B")), (40, 10))
         b = bot.Bot(lambda m, **k: {"message_id": 7}, db); s.assertIn("'ex'", str(bot.home(db)[1])); b.press(1, 7, "ex"); b.press(1, 7, "ex:1")
-        s.assertIn("5", b.press(1, 7, "exs:0:5")); s.assertIn("3", b.press(1, 7, "exs:1:3")); s.assertIn("40/45", bot.home(db)[0]); s.assertIn("10/13", bot.home(db)[0])
+        s.assertIn("5", b.press(1, 7, "exs:0:5")); s.assertIn("3", b.press(1, 7, "exs:1:3")); s.assertIn("40 מתוך 45", bot.home(db)[0]); s.assertIn("10 מתוך 13", bot.home(db)[0])
         db.recover(); s.go(w, db, 2, ids=ids, until_done=False); s.assertEqual((n("s"), n("B")), (45, 13)); s.assertEqual((db.extra(0), db.extra(1)), ((5, 0), (3, 0)))
         s.assertEqual([db.add_extra(1, 10), db.add_extra(1, 10), db.add_extra(0, 10), db.add_extra(0, 10)], [7, 0, 10, 5]); s.assertIn("מקסימום", bot.extra(db, "1")[0])
         b.press(1, 7, "lim:small:5"); s.assertEqual((db.base(0), db.quota(0)), (45, 65))
@@ -407,5 +407,65 @@ class Tests(unittest.TestCase):
         db.x("UPDATE logins SET status='done',info='דני'"); b.tick()
         db.event("hi"); b.tick(); s.assertEqual(sum(k.get("text") == "hi" for _, k in calls), 4)
 
+
+    def test_press_answers_while_telegram_is_stuck(s):
+        """רענון רקע שנתקע בטלגרם לא מעכב לחיצות, ולא דורס את המסך שנלחץ."""
+        db = new(); calls = []; go = threading.Event(); inside = threading.Event()
+        def api(m, _bg=False, **kw):
+            if _bg: inside.set(); go.wait(5)
+            calls.append((m, kw)); return {"message_id": 7}
+        b = bot.Bot(api, db); b.started = 0; me = C.MANAGERS[0]
+        b.show(me, None, "home"); db.add_files([(1, "a", 5)], 1)
+        t = threading.Thread(target=b.tick); t.start(); s.assertTrue(inside.wait(2)); at = time.time()
+        b.update({"callback_query": {"id": "1", "from": {"id": me}, "data": "set", "message": {"message_id": 7, "chat": {"id": me}}}})
+        s.assertLess(time.time() - at, .5); s.assertEqual([c[0] for c in calls[-2:]], ["answerCallbackQuery", "editMessageText"])
+        go.set(); t.join(5); s.assertIn("קצב", calls[-1][1]["text"]); s.assertEqual(calls[-1][1]["message_id"], 7)
+
+    def test_remains(s):
+        db = new(1); G = 1024 ** 3
+        db.add_files([(i, "s", G) for i in range(1, 91)] + [(i, "b", 3 * G) for i in range(100, 125)], 200)
+        for i in range(1, 6): db.x("UPDATE files SET status='done',dst_id=?,done_at=? WHERE msg_id=?", i, time.time(), i)
+        x = bot.home(db)[0]
+        s.assertIn("⭐ פרימיום (מעל 2GB): <b>25</b> קבצים (75.0 GB)", x); s.assertIn("היום עלו 0 מתוך 10, עוד 10 היום · עוד כ-3 ימים", x)
+        s.assertIn("📄 רגילים: <b>85</b> קבצים (85.0 GB)", x); s.assertIn("היום עלו 5 מתוך 40, עוד 35 היום · עוד כ-3 ימים", x)
+        db.x("UPDATE files SET status='done' WHERE size>?", C.LIMIT); s.assertIn("⭐ פרימיום (מעל 2GB): <b>הכול עלה</b>", bot.home(db)[0])
+
+    def test_api_connection(s):
+        """חיבור אחד לכמה הודעות, חיבור שנסגר מתחדש, והאטה מטלגרם עוצרת רק רענוני רקע."""
+        import http.server, json as J
+        conns, hits, slow = [], [], []
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def setup(h): super().setup(); conns.append(1)
+            def log_message(h, *a): pass
+            def do_POST(h):
+                h.rfile.read(int(h.headers["Content-Length"])); m = h.path.split("/")[-1]; hits.append(m)
+                code, d = (429, {"ok": False, "description": "Too Many Requests", "parameters": {"retry_after": 1}}) if slow and slow.pop() else (200, {"ok": True, "result": m})
+                r = J.dumps(d).encode(); h.send_response(code); h.send_header("Content-Length", str(len(r))); h.end_headers(); h.wfile.write(r)
+                if m == "bye": h.close_connection = True
+        w = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=w.serve_forever, daemon=True).start()
+        old, C.BOT_API = C.BOT_API, "http://127.0.0.1:%d" % w.server_port
+        try: a = bot.Api("T")
+        finally: C.BOT_API = old
+        s.assertEqual([a("x"), a("y"), a("z")], ["x", "y", "z"]); s.assertEqual(len(conns), 1)
+        a("bye"); time.sleep(.1); s.assertEqual(a("again"), "again"); s.assertEqual((len(conns), hits.count("again")), (2, 1))
+        slow.append(1); s.assertEqual(a("press"), "press"); s.assertEqual(hits.count("press"), 2)
+        n = len(hits); s.assertIsNone(a("editMessageText", _bg=True)); s.assertEqual(len(hits), n); s.assertEqual(a("press2"), "press2")
+        w.shutdown(); w.server_close()
+
+    def test_ipv4_first(s):
+        import socket
+        seen = []; real = socket.getaddrinfo, socket.socket.connect
+        c = bot.Conn("example.test", timeout=5)
+        socket.getaddrinfo = lambda *a, **k: [(socket.AF_INET6, 1, 6, "", ("::1", 1, 0, 0)), (socket.AF_INET, 1, 6, "", ("127.0.0.1", 1))]
+        try: s.assertRaises(bot.NoConnect, c.connect)
+        finally: socket.getaddrinfo = real[0]
+        s.assertEqual([a[0] for a in sorted([(socket.AF_INET6,), (socket.AF_INET,)], key=lambda a: a[0] != socket.AF_INET)][0], socket.AF_INET)
+
+    def test_soft_writes(s):
+        db = new(); db.add_account(5, "a", 0); db.acc(5, pos=3, speed=1.5); db.beat()
+        s.assertEqual(db.one("PRAGMA synchronous")[0], 2); s.assertEqual(db.one("SELECT pos FROM accounts")["pos"], 3)
+        with db.tx(): db.acc(5, pos=4)
+        s.assertEqual(db.one("PRAGMA synchronous")[0], 2); s.assertGreater(float(db.get("heartbeat")), time.time() - 5)
 
 if __name__ == "__main__": unittest.main()

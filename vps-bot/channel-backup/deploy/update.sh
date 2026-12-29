@@ -50,6 +50,7 @@ fi
 # בודקים את הגרסה החדשה לפני שנוגעים במה שרץ
 (cd "$SRC" && "$ROOT/venv/bin/python" -m app.cli selftest)
 
+WAS=$(cat "$ROOT/current/VERSION" 2>/dev/null || true)
 rm -rf "$ROOT/next"
 mkdir "$ROOT/next"
 cp -r "$SRC/app" "$SRC/VERSION" "$SRC/requirements.txt" "$ROOT/next/"
@@ -62,25 +63,51 @@ mv "$ROOT/next" "$ROOT/current"
 cp "$SRC"/deploy/*.service /etc/systemd/system/
 cat > /usr/local/bin/channel-backup <<'S'
 #!/usr/bin/env bash
-# channel-backup login | logs | status | remove
+# channel-backup login | speed | logs | status | remove
 set -euo pipefail
 case "${1:-}" in
   logs) exec journalctl -u channel-backup-worker -u channel-backup-bot -n 100 -f ;;
   status) exec systemctl --no-pager status channel-backup-worker channel-backup-bot ;;
-  login|limit) set -a; . /etc/channel-backup.env; DATA_DIR=/opt/channel-backup/data; set +a; umask 077
+  login|limit|speed) set -a; . /etc/channel-backup.env; DATA_DIR=/opt/channel-backup/data; set +a; umask 077
     cd /opt/channel-backup/current
     exec runuser -u channelbackup -- /opt/channel-backup/venv/bin/python -m app.cli "$@" ;;
   remove) systemctl disable --now channel-backup-worker channel-backup-bot; rm -rf /opt/channel-backup/data/tmp
     echo "נעצר, והקבצים הזמניים נמחקו. החשבונות וההתקדמות נשמרו. להפעלה: systemctl enable --now channel-backup-worker channel-backup-bot" ;;
-  *) echo "שימוש: channel-backup login | limit ID כמות | logs | status | remove"; exit 1 ;;
+  *) echo "שימוש: channel-backup login | limit ID כמות | speed | logs | status | remove"; exit 1 ;;
 esac
 S
 chmod 755 /usr/local/bin/channel-backup
 systemctl daemon-reload
 systemctl enable -q channel-backup-worker channel-backup-bot
-systemctl restart channel-backup-worker channel-backup-bot
+# מה עיכב את הבוט ביממה האחרונה, לפי היומן שלו
+if [ -n "${WAS:-}" ]; then
+  J=$(journalctl -u channel-backup-bot --since "-24h" --no-pager -o cat 2>/dev/null || true)
+  c(){ grep -cE "$1" <<<"$J" || true; }
+  echo "ביממה האחרונה בבוט: תקיעות רשת $(c 'URLError|TimeoutError|timeout|OSError|RemoteDisconnected|ConnectionReset') · טלגרם ביקשה להאט $(c 'Too Many Requests') · בסיס נתונים נעול $(c 'database is locked') · בוט כפול $(c 'Conflict')"
+fi
+# באמצע קובץ לא מפילים את המנוע, אחרת הקובץ מתחיל מההתחלה. הוא עובר לגרסה החדשה לבד ברגע שמתפנה
+busy(){ "$ROOT/venv/bin/python" - "$ROOT/data/backup.db" <<'Q'
+import sqlite3, sys
+try: print(sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True, timeout=20).execute("SELECT COUNT(*) FROM files WHERE status='working'").fetchone()[0])
+except sqlite3.Error: print(0)
+Q
+}
+systemctl stop channel-backup-swap 2>/dev/null || true
+if systemctl is-active -q channel-backup-worker && [ "$(busy)" != 0 ]; then
+  cat > "$ROOT/swap.sh" <<Q
+#!/usr/bin/env bash
+$(declare -f busy)
+ROOT=$ROOT
+while [ "\$(busy)" != 0 ]; do sleep 10; done
+systemctl restart channel-backup-worker
+Q
+  systemd-run -q --collect --unit=channel-backup-swap bash "$ROOT/swap.sh"
+  echo "המנוע באמצע קובץ, אז הוא ממשיך כרגיל ויעבור לגרסה החדשה לבד בסוף הקובץ"
+else systemctl restart channel-backup-worker; fi
+systemctl restart channel-backup-bot
 sleep 5
 for s in worker bot; do
   systemctl is-active -q "channel-backup-$s" || { echo "❌ $s לא עלה:"; journalctl -u "channel-backup-$s" -n 20 --no-pager; exit 1; }
 done
+timeout 60 /usr/local/bin/channel-backup speed || true
 echo "✅ גיבוי ערוצים $(cat "$SRC/VERSION") פועל. פתח את הבוט ושלח /start"

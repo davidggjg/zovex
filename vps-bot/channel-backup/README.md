@@ -9,7 +9,7 @@
 
 התקנה ועדכון: `bash deploy/update.sh`. הטוקן וה-API HASH נשמרים ב-`/etc/channel-backup.env` בלבד.
 חיבור חשבון: בבוט, עם מספר וקוד (כפתורי ספרות) או QR.
-פקודות שרת: `channel-backup login | logs | status`.
+פקודות שרת: `channel-backup login | speed | logs | status` (`speed` בודק מה מאט את הבוט).
 בדיקות: `python3 -m unittest discover -s tests`
 
 מה לא מועתק: הודעות טקסט בלי קובץ, סקרים וכפתורים. אלבום עולה כהודעות נפרדות.

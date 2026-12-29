@@ -55,6 +55,38 @@ async def checkapi():
     print("API תקין")
 
 
+def speed():
+    """מה מאט את הבוט: רשת, IPv6, בסיס הנתונים או עומס."""
+    import os
+    import socket
+    from .bot import Api
+    from .db import DB
+    if not C.BOT_TOKEN:
+        sys.exit("חסר טוקן")
+    print("בדיקת מהירות:")
+    for fam, title in ((socket.AF_INET, "IPv4"), (socket.AF_INET6, "IPv6")):
+        t = time.time()
+        try:
+            a = socket.getaddrinfo("api.telegram.org", 443, fam, socket.SOCK_STREAM)[0]
+            with socket.socket(*a[:3]) as s:
+                s.settimeout(8)
+                s.connect(a[4])
+            print("  חיבור לטלגרם ב-%s: %.2f שניות" % (title, time.time() - t))
+        except OSError as e:
+            print("  חיבור לטלגרם ב-%s: ❌ נכשל אחרי %.1f שניות" % (title, time.time() - t))
+    api, ts = Api(C.BOT_TOKEN), []
+    for _ in range(4):
+        t = time.time()
+        ok = api("getMe")
+        ts.append("%.2f" % (time.time() - t) if ok else "❌")
+    print("  תשובה מטלגרם: %s שניות" % " · ".join(ts))
+    db = DB(C.DB_PATH, light=True)
+    t = time.time()
+    db.put("speedtest", 1)
+    print("  כתיבה לבסיס הנתונים: %.2f שניות" % (time.time() - t))
+    print("  עומס בשרת: %.1f על %d ליבות" % (os.getloadavg()[0], os.cpu_count()))
+
+
 def limit():
     """limit ID כמות [...]: מכסה יומית לחשבון, 0 = בלי. במקום ID אפשר big או small: המכסה הכללית."""
     from .db import DB
@@ -118,7 +150,7 @@ if __name__ == "__main__":
         asyncio.run(login())
     elif cmd == "checkapi":
         asyncio.run(checkapi())
-    elif cmd in ("selftest", "checkbot", "limit"):
+    elif cmd in ("selftest", "checkbot", "limit", "speed"):
         globals()[cmd]()
     else:
-        sys.exit("שימוש: login | limit | selftest | checkbot | checkapi")
+        sys.exit("שימוש: login | limit | speed | selftest | checkbot | checkapi")

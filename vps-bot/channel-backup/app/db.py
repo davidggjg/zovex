@@ -44,11 +44,13 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEX
 
 
 class DB:
-    def __init__(self, path):
+    def __init__(self, path, light=False):
         self.c = sqlite3.connect(str(path), timeout=30, isolation_level=None, check_same_thread=False)
         self.c.row_factory = sqlite3.Row
         self.c.execute("PRAGMA journal_mode=WAL")
-        self.c.execute("PRAGMA synchronous=FULL")
+        # הבוט לא מחכה לדיסק בכל כתיבה. המנוע כן, כדי שהפסקת חשמל לא תגרום לכפילות
+        self.sync = "NORMAL" if light else "FULL"
+        self.c.execute("PRAGMA synchronous=" + self.sync)
         self.c.executescript(SCHEMA)
         for table, col, kind in (("accounts", "snooze", "REAL NOT NULL DEFAULT 0"),      # הפסקה זמנית, עד מתי
                                  ("accounts", "day_max", "INTEGER NOT NULL DEFAULT 0"),  # מכסה אישית, 0 = אין
@@ -85,6 +87,19 @@ class DB:
 
     def put(self, k, v):
         self.x("INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, str(v))
+
+    def soft(self, q, *a):
+        """כתיבה שמותר לאבד בהפסקת חשמל (התקדמות, דופק). לא נועלת את הבסיס בזמן שהדיסק עסוק."""
+        if self.c.in_transaction or self.sync == "NORMAL":
+            return self.x(q, *a)
+        self.c.execute("PRAGMA synchronous=NORMAL")
+        try:
+            return self.x(q, *a)
+        finally:
+            self.c.execute("PRAGMA synchronous=" + self.sync)
+
+    def beat(self):
+        self.soft("INSERT INTO settings VALUES('heartbeat',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", str(time.time()))
 
     @property
     def running(self):
@@ -253,7 +268,8 @@ class DB:
                "name=excluded.name,premium=excluded.premium,want='on',state='connecting',detail=NULL", id, name, int(premium))
 
     def acc(self, id, **kw):
-        self.x("UPDATE accounts SET %s WHERE id=?" % ",".join(k + "=?" for k in kw), *kw.values(), id)
+        run = self.soft if set(kw) <= {"pos", "speed", "phase", "total"} else self.x
+        run("UPDATE accounts SET %s WHERE id=?" % ",".join(k + "=?" for k in kw), *kw.values(), id)
 
     def snoozed(self, id):
         """עד מתי החשבון בהפסקה זמנית, או 0."""

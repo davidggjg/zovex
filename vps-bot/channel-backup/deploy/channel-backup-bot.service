@@ -12,6 +12,9 @@ Environment=DATA_DIR=/opt/channel-backup/data PYTHONUNBUFFERED=1
 ExecStart=/opt/channel-backup/venv/bin/python -m app.bot
 Restart=always
 RestartSec=5
+Nice=-5
+CPUWeight=500
+IOWeight=500
 TimeoutStopSec=30
 UMask=0077
 NoNewPrivileges=true
