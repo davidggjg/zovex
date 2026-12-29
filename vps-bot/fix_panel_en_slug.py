@@ -39,7 +39,7 @@ BLOCK = TAG + r'''<script>
     try{
       const d=await (await fetch("/admin/tmdb?q="+encodeURIComponent(n),{signal:ctl.signal})).json();
       let r=(d.results||[]).filter(x=>(x.type==="tv")===tv && [x.title,x.en_title,x.original].some(t=>key(t)===key(n)));
-      if(y&&!tv) r=r.filter(x=>Math.abs(Number(x.year)-y)<=1);
+      if(y) r=r.filter(x=>Math.abs(Number(x.year)-y)<=1);
       return r.length===1?r[0]:null;
     }catch(e){ return null; } finally{ clearTimeout(to); }
   }

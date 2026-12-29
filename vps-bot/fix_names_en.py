@@ -63,7 +63,7 @@ TR2 = {**TR, "א": "a", "ע": "a", "ף": "f"}                       # התעתי
 DUB = re.compile(r"(?<![א-ת])(?:ב?דיבוב(?:\s+(?:ל|ב)?עברי(?:ת)?)?|מדובב(?:ת|ים)?(?:\s+(?:ל|ב)?עברית)?)(?![א-ת])")
 SUB = re.compile(r"(?<![א-ת])(?:(?:לא|כולל)\s+)?(?:מתורגמ?ת?|מתורגם|תרגום\s+מובנה)(?:\s+(?:ל|ב)?עברית)?(?![א-ת])")
 strip = lambda s: unicodedata.normalize("NFC", "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c)))
-norm = lambda s: re.sub(r"^(?:the|a|an) ", "", re.sub(r"[\W_]+", " ", re.sub(r"[\"'׳״`’]", "", strip(s).lower())).strip())
+norm = lambda s: re.sub(r"^(?:the|a|an) ", "", re.sub(r"[\W_]+", " ", re.sub(r"[\"'׳״`’]", "", strip(s).lower().replace("×", "x"))).strip())
 dash = lambda s: re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 def slugify(t):
@@ -137,7 +137,6 @@ def find(u):
         c = list(hit.values())
         if y: near = [r for r in c if year_of(r) == y] or [r for r in c if year_of(r) and abs(year_of(r) - y) <= 1]
         else: near = c
-        if not near and kind == "tv" and len(c) == 1: near = c          # בסדרות השנה אצלנו היא לפעמים של העונה
         if len(near) == 1: return details(kind, near[0]["id"]), ""
         if len(near) > 1: return None, "כמה תוצאות עם אותו שם"
         if c: return None, "השם נמצא, אבל השנה שונה"
@@ -228,6 +227,9 @@ def main():
         if not d: continue
         new = {}
         if not u["tid"]: new["tmdb_id"] = d["id"]; img += 1
+        base = slugify(d["en"])
+        if u["why"] and base and re.fullmatch(re.escape(base) + r"(?:-.*)?", u["slug"].lower()):      # כבר השם באנגלית (psycho)
+            u["why"] = ""; used.setdefault(u["slug"].lower(), 1)
         if u["why"] and d["en"]:
             base = slugify(d["en"]) + ("-dubbed" if DUB.search(u["name"]) else "")
             c = next(x for x in (base, f"{base}-{d['year'] or u['year'] or d['id']}", f"{base}-{d['id']}", f"{base}-{u['rows'][0]['id']}"[:80])
