@@ -15,12 +15,12 @@
     <label for="apChan">מזהה הערוץ</label><input id="apChan" dir="ltr" placeholder="-100…">
     <label for="apLink">קישור שנוסף בסוף כל כיתוב</label><input id="apLink" dir="ltr" placeholder="https://t.me/…">
     <label for="apTpl">תבנית</label><textarea id="apTpl" rows="6"></textarea>
-    <div class="muted" style="margin-bottom:10px">מדביקים כיתוב מלא לדוגמה. כל מספר מתאים לכל מספר, והסימן * מתאים לכל טקסט באותה שורה. כל השאר חייב להיות זהה, אחרת הווידאו לא נשלח.</div>
+    <div class="muted" style="margin-bottom:10px">אפשר להשאיר ריק — אז כל וידאו שהוא שולח עולה לבד. או להדביק כיתוב לדוגמה, ואז רק מה שתואם עולה אוטומטית (כל מספר מתאים לכל מספר, * מתאים לכל טקסט בשורה). בכל מקרה אפשר לאשר ידנית כל וידאו למטה.</div>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input id="apOn" type="checkbox" style="width:auto;margin:0">פעיל. מתחיל מווידאו שיגיע אחרי ההפעלה</label>
     <button id="apSave" style="width:100%">שמור</button><div id="apMsg" aria-live="polite"></div>
     <div id="apPrev" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px"></div></div>
-  <div class="card"><div class="toprow"><h2>בדיקה</h2><button id="apCheck" class="mini sec">בדוק חיבור והצג אחרונים</button></div>
-    <div class="muted">לפי ההגדרות השמורות. שום דבר לא נשלח בלי לחיצה. הכיתוב מוצג רק אם הוא תואם לתבנית.</div>
+  <div class="card"><div class="toprow"><h2>הסרטונים שהוא שלח — אישור ידני</h2><button id="apCheck" class="mini sec">הצג מה שהוא שלח</button></div>
+    <div class="muted">מציג את הסרטונים האחרונים מהשולח (לא הודעות טקסט). שום דבר לא עולה בלי לחיצה על "שלח לערוץ".</div>
     <div id="apRecent" aria-live="polite"></div></div>`;
   const q=id=>pane.querySelector("#"+id);
   const S={sent:"✅ עלה לערוץ",sending:"⚠️ לא ברור אם עלה, לבדוק בערוץ",fail:"❌ לא עלה"};
@@ -51,8 +51,9 @@
   function recent(d){
     state(d);
     q("apRecent").innerHTML='<div class="ok">החיבור תקין: החשבון, השולח והערוץ זוהו.</div>'+(d.recent.length?d.recent.map(v=>`<div class="item"><div class="meta">
-      <div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px">${v.ok?esc(v.text):"לא תואם לתבנית, לא יישלח"}</div>
-      <div class="s">${when(v.t)}${S[v.s]?" · "+S[v.s]:""}</div></div>${v.ok?`<button class="mini" data-id="${v.id}">שלח לערוץ</button>`:""}</div>`).join(""):'<div class="muted">אין וידאו מהשולח הזה.</div>');
+      <div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px">${esc(v.text)||'<span class="muted">(בלי כיתוב)</span>'}</div>
+      <div class="s">${when(v.t)}${v.ok?" · תואם לתבנית":""}${S[v.s]?" · "+S[v.s]:""}</div></div>
+      <button class="mini" data-id="${v.id}">שלח לערוץ</button></div>`).join(""):'<div class="muted">אין וידאו מהשולח הזה.</div>');
     q("apRecent").querySelectorAll("[data-id]").forEach(b=>b.onclick=async()=>{
       if(!await zvAsk("לשלוח את הווידאו הזה לערוץ עכשיו?")) return;
       run(b,"apRecent",async()=>recent(await call("send",{id:+b.dataset.id})),true);

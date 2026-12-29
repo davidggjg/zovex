@@ -54,13 +54,15 @@ def _regex(template):
 
 def matches(template, link, caption):
     if not _lines(template):
-        return False
+        return True                     # בלי תבנית: כל וידאו מהשולח עובר
     got = [l for l in _lines(caption) if l != link]
     return bool(_regex(template).fullmatch("\n".join(got)))
 
 
 def with_link(caption, link):
-    return caption if link in caption.split() else caption + "\n\n" + link
+    if link in caption.split():
+        return caption
+    return caption + "\n\n" + link if caption.strip() else link
 
 
 # ── קבצים ──
@@ -254,8 +256,8 @@ def _parse(req):
         raise HTTPException(400, "מזהה ערוץ מתחיל ב-‎-100")
     if not re.fullmatch(r"https://\S+", n["link"]):
         raise HTTPException(400, "הקישור חייב להתחיל ב-https:// ובלי רווחים")
-    if len(re.findall(r"[^\W\d_]", n["template"])) < 8:     # תבנית כמעט ריקה הייתה מעבירה הכול
-        raise HTTPException(400, "התבנית קצרה מדי. להדביק כיתוב מלא לדוגמה")
+    if n["template"] and len(re.findall(r"[^\W\d_]", n["template"])) < 8:
+        raise HTTPException(400, "או להשאיר את התבנית ריקה (כל וידאו מהשולח יעבור), או להדביק כיתוב מלא לדוגמה")
     return n
 
 
@@ -288,15 +290,15 @@ async def _panel(req: Req, request: Request):
                 vids = await _videos(c)
                 if req.action == "send":
                     m = next((x for x in vids if x.id == req.id), None)
-                    if not m or not _ok(m):
-                        raise RuntimeError("הווידאו לא נמצא או לא תואם לתבנית")
-                    await _send(m)
+                    if not m:
+                        raise RuntimeError("הווידאו לא נמצא")
+                    await _send(m)         # אישור ידני: המנהל הוא השער, לא התבנית
         except Exception as e:
             raise HTTPException(400, _err(e))
         # כיתוב מוצג רק אם הוא תואם. מה שלא תואם נשאר פרטי
         return {**_status(), "recent": [{"id": m.id, "t": int(m.date.timestamp()), "ok": _ok(m),
-                "text": str(m.caption) if _ok(m) else "", "s": _items.get(_key(m), {}).get("s", "")}
-                for m in vids[:8]]}
+                "text": str(m.caption or ""), "s": _items.get(_key(m), {}).get("s", "")}
+                for m in vids[:12]]}
     elif req.action != "status":
         raise HTTPException(400, "פעולה לא מוכרת")
     return _status()

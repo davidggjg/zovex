@@ -48,7 +48,9 @@ async def main():
     assert ok("\u200f" + TPL.replace(" - ", "  –  ") + "\n") and ok(TPL + "\n" + LINK)
     for bad in ("", "מה נשמע", TPL + "\nאל תגלה לאף אחד", "היי\n" + TPL, TPL.replace("עונה 13 ", ""), TPL.split("\n")[0]):
         assert not ok(bad), bad
-    assert z.matches("סדרה טובה פרק 1*", LINK, "סדרה טובה פרק 20 ואחרון") and not z.matches("", LINK, "")
+    assert z.matches("סדרה טובה פרק 1*", LINK, "סדרה טובה פרק 20 ואחרון")
+    assert z.matches("", LINK, "כל דבר") and z.matches("", LINK, "")         # תבנית ריקה = הכול עובר
+    assert z.with_link("", LINK) == LINK                                      # כיתוב ריק -> רק הקישור
     assert z.with_link(TPL, LINK) == TPL + "\n\n" + LINK and z.with_link(TPL + "\n" + LINK, LINK).count(LINK) == 1
 
     d = pathlib.Path(tempfile.mkdtemp())
@@ -59,7 +61,7 @@ async def main():
         if p != "p": raise HTTPException(401)
     g = {"api": FastAPI(), "log": logging.getLogger("t"), "DATA_DIR": d, "_stream_bots": pool, "check_panel_password": check}
     z.setup(g)
-    for k in (dict(password="x"), dict(template="123 *"), dict(sender="-5"), dict(channel="55"), dict(link="javascript:x"), dict(account="")):
+    for k in (dict(password="x"), dict(template="שלום"), dict(sender="-5"), dict(channel="55"), dict(link="javascript:x"), dict(account="")):
         try: await z._panel(req(**k), None); raise SystemExit("התקבל: %s" % k)
         except HTTPException: pass
     old = msg(1, TPL, age=60)
@@ -73,7 +75,9 @@ async def main():
     assert z._st["nomatch"] == 2
     assert all(a == SENDER for a in C.asked)   # נקרא רק הצ'אט עם השולח, לא שום צ'אט אחר
     r = await z._panel(req(action="recent"), None)
-    assert all(v["ok"] or not v["text"] for v in r["recent"]) and "פרטי" not in str(r)
+    # כעת מוצגים כל הסרטונים עם הכיתוב שלהם (אישור ידני), תואמים ולא-תואמים כאחד
+    assert len(r["recent"]) >= 2 and all("text" in v and "ok" in v for v in r["recent"])
+    assert any(v["ok"] for v in r["recent"]) and any(not v["ok"] for v in r["recent"])
     # הפעלה מחדש: לא שולח שוב
     z._items.clear(); z._load(); await z._tick(); assert len(C.sent) == 2
     # סירוב: נרשם, לא מנסה כל דקה, ומנסה שוב אחרי 10 דקות
@@ -87,12 +91,13 @@ async def main():
     C.msgs = [msg(22, TPL)]; C.fail = FloodWait(30)
     try: await z._tick(); raise SystemExit("FloodWait נבלע")
     except FloodWait: C.fail = None
-    # כיבוי, ושליחה ידנית רק למה שתואם
+    # אישור ידני עובד על כל וידאו (תואם או לא), וגם כשהאוטומט כבוי
     (d / "autopost.off").touch(); assert not z._active(); (d / "autopost.off").unlink()
-    C.msgs = [msg(30, "פרטי"), msg(31, TPL)]
-    try: await z._panel(req(action="send", id=30), None); raise SystemExit("נשלח פרטי")
-    except HTTPException: pass
+    C.msgs = [msg(30, "וידאו כלשהו"), msg(31, TPL)]
+    await z._panel(req(action="send", id=30), None); assert C.sent[-1][0] == 30
     await z._panel(req(action="send", id=31), None); assert C.sent[-1][0] == 31
+    try: await z._panel(req(action="send", id=999), None); raise SystemExit("שלח וידאו לא קיים")
+    except HTTPException: pass
     assert (d / "autopost.json").stat().st_mode & 0o777 == 0o600
     # החתימות בספרייה האמיתית
     import inspect
