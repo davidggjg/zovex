@@ -4,6 +4,19 @@ import { iosEnterFullscreen } from "./videoFullscreen";
 import { bestVariant } from "./videoQuality";
 import { t } from "../../i18n";
 import { webLiveSources } from "./liveSources";
+import { detectTvFromWindow } from "@/theme/tvMode";
+
+// [desk] מחשב עם עכבר: לחיצה על הסרט עוצרת, לחיצה כפולה היא מסך מלא, ויש
+// קיצורי מקלדת. בטלפון, בטלוויזיה ובתוך האפליקציה הכול נשאר כמו שהיה.
+const IS_TV = (() => { try { return detectTvFromWindow(); } catch { return false; } })();
+const DESK = (() => {
+  try {
+    return !IS_TV && !window.ReactNativeWebView
+      && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  } catch { return false; }
+})();
+const CTL = "button, [data-ctl]";   // לחיצה כאן שייכת לפקד ולא לסרט
+const VOL_KEY = "zv-volume";
 
 // אורך הדילוג, בשניות. היה מוטבע בארבעה מקומות — שני הנגנים, הכיתוב על
 // הכפתור והאנימציה — ולכן השאלה "אצלנו זה 10 או 30" לא הייתה ניתנת
@@ -473,6 +486,7 @@ function TopBar({ title, episode, onClose, visible }) {
       {/* X button — right side (RTL) */}
       <button
         onClick={(e) => { e.stopPropagation(); onClose(); }}
+        title={DESK ? "סגירה" : undefined}
         style={{
           background: "rgba(18,19,23,0.6)", border: "1px solid rgba(255,255,255,0.13)", color: "#fff",
           width: 46, height: 46, borderRadius: "50%",
@@ -514,7 +528,9 @@ function TopBar({ title, episode, onClose, visible }) {
 }
 
 // ─── Bottom controls bar ──────────────────────────────────────
-function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menuOpen, setMenuOpen, knownDuration = 0 }) {
+function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menuOpen, setMenuOpen, knownDuration = 0, fsRef }) {
+  const [volume, setVolume] = useState(1);
+  const [hover, setHover] = useState(null);   // [desk] הזמן שמתחת לעכבר
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -603,6 +619,9 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
     const onMeta = () => syncDuration();
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
+    const onVol = () => { setMuted(v.muted); setVolume(v.volume); };
+    onVol();
+    v.addEventListener("volumechange", onVol);
     v.addEventListener("timeupdate", onTime);
     v.addEventListener("loadedmetadata", onMeta);
     v.addEventListener("durationchange", onMeta);
@@ -614,6 +633,7 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
     // כרשת ביטחון עד שיש משך זמן שמיש.
     const poll = duration > 0 ? null : setInterval(syncDuration, 500);
     return () => {
+      v.removeEventListener("volumechange", onVol);
       v.removeEventListener("timeupdate", onTime);
       v.removeEventListener("loadedmetadata", onMeta);
       v.removeEventListener("durationchange", onMeta);
@@ -640,7 +660,7 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
     setMuted(v.muted);
   };
 
-  const seek = useCallback((e) => {
+  const seek = useCallback((e, commit = true) => {
     const v = videoRef.current;
     const bar = progressRef.current;
     if (!v || !bar) return;
@@ -658,7 +678,7 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
     }
     pendingRatio.current = null;
     const target = ratio * duration;
-    seekTo(v, target);
+    if (commit) seekTo(v, target);
     setCurrentTime(target);
   }, [videoRef, duration]);
 
@@ -676,16 +696,23 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
   // true — ואז הפס מפסיק לעקוב אחרי הסרט ונראה תקוע.
   useEffect(() => {
     if (!dragging) return;
-    const stop = () => setDragging(false);
+    // [desk] בעכבר גוררים גם מחוץ לפס, והסרט קופץ פעם אחת — בשחרור.
+    const move = (e) => seek(e, false);
+    const stop = (e) => {
+      if (DESK && e.type === "mouseup") seek(e);
+      setDragging(false);
+    };
+    if (DESK) window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", stop);
     window.addEventListener("touchend", stop);
     window.addEventListener("touchcancel", stop);
     return () => {
+      window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", stop);
       window.removeEventListener("touchend", stop);
       window.removeEventListener("touchcancel", stop);
     };
-  }, [dragging]);
+  }, [dragging, seek]);
 
   // ── מסך מלא ───────────────────────────────────────────────────────────
   //
@@ -775,6 +802,9 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
     }, 1500);
   };
 
+  // [desk] שכבת הפקדים מפעילה את אותו מסך מלא בלחיצה כפולה ובמקש F
+  if (fsRef) fsRef.current = goFullscreen;
+
   const goPip = async () => {
     const v = videoRef.current;
     if (!v) return;
@@ -838,15 +868,28 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
         <div style={{ marginBottom: 8, padding: "16px 0", cursor: "pointer",
                       touchAction: "none" }}
           ref={progressRef}
-          onClick={seek}
-          onMouseDown={(e) => { setDragging(true); seek(e); }}
-          onMouseMove={(e) => { if (dragging) seek(e); }}
-          onMouseUp={() => setDragging(false)}
+          data-ctl
+          onClick={DESK ? undefined : (e) => seek(e)}
+          onMouseDown={(e) => { if (DESK && e.button) return; setDragging(true); seek(e, !DESK); }}
+          onMouseMove={(e) => {
+            if (!DESK) { if (dragging) seek(e); return; }
+            const r = e.currentTarget.getBoundingClientRect();
+            setHover(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)));
+          }}
+          onMouseLeave={() => setHover(null)}
+          onMouseUp={DESK ? undefined : () => setDragging(false)}
           onTouchStart={(e) => { setDragging(true); seek(e); }}
           onTouchMove={(e) => { if (dragging) seek(e); }}
           onTouchEnd={() => setDragging(false)}
         >
           <div style={{ width: "100%", height: 7, background: "rgba(255,255,255,0.27)", borderRadius: 9, position: "relative" }}>
+            {DESK && hover !== null && duration > 0 && (
+              <span style={{ position: "absolute", bottom: 18, left: `${hover * 100}%`, transform: "translateX(-50%)",
+                             background: "rgba(18,19,23,0.95)", color: "#fff", fontSize: 13, fontWeight: 700,
+                             padding: "4px 10px", borderRadius: 99, whiteSpace: "nowrap", pointerEvents: "none" }}>
+                {formatTime(hover * duration)}
+              </span>
+            )}
             <div style={{ position: "absolute", top: 0, left: 0, height: "100%", width: `${progress}%`, background: "#E01019", borderRadius: 9 }} />
             <div style={{ position: "absolute", top: "50%", left: `${progress}%`, transform: "translate(-50%,-50%)", width: 19, height: 19, borderRadius: "50%", background: "#fff", boxShadow: "0 0 0 3px rgba(224,16,25,0.45)" }} />
           </div>
@@ -854,11 +897,22 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
       )}
 
       {/* bottom row: mute + time/LIVE + fullscreen */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <button onClick={toggleMute} style={iconBtn}>
+      <div data-ctl style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: DESK ? 12 : 16 }}>
+          {DESK && (
+            <button onClick={togglePlay} style={iconBtn} title={playing ? "עצירה (רווח)" : "ניגון (רווח)"}>
+              {playing ? <Pause size={19} fill="#fff" /> : <Play size={19} fill="#fff" />}
+            </button>
+          )}
+          <button onClick={toggleMute} style={iconBtn} title={DESK ? (muted ? "החזרת הקול (M)" : "השתקה (M)") : undefined}>
             {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
           </button>
+          {DESK && (
+            <input type="range" min="0" max="100" value={muted ? 0 : Math.round(volume * 100)} tabIndex={-1}
+              aria-label="עוצמת הקול"
+              onChange={(e) => changeVolume(videoRef.current, e.target.value / 100)}
+              style={{ width: 92, accentColor: "#E01019", cursor: "pointer" }} />
+          )}
           {isLive ? (
             <span style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12, fontWeight: 900 }}>
               <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#e50914", display: "inline-block", animation: "livePulseDot 1.5s ease-in-out infinite" }} />
@@ -903,17 +957,28 @@ function BottomBar({ videoRef, onSkip, visible, isLive = false, videoReady, menu
             </div>
           )}
           {pipSupported && (
-            <button onClick={goPip} style={iconBtn} title="Picture in Picture">
+            <button onClick={goPip} style={iconBtn} title={DESK ? "חלון צף" : "Picture in Picture"}>
               <PictureInPicture2 size={19} />
             </button>
           )}
-          <button onClick={goFullscreen} style={iconBtn}>
+          <button onClick={goFullscreen} style={iconBtn}
+            title={DESK ? (isFullscreen ? "יציאה ממסך מלא (F)" : "מסך מלא (F)") : undefined}>
             {isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+// [desk] עוצמה נשמרת בין סרטים. מעל אפס היא גם מבטלת השתקה.
+function changeVolume(v, val) {
+  if (!v) return 0;
+  const x = Math.round(Math.max(0, Math.min(1, val)) * 100) / 100;
+  v.volume = x;
+  v.muted = x === 0;
+  try { if (x > 0) localStorage.setItem(VOL_KEY, String(x)); } catch {}
+  return x;
 }
 
 const iconBtn = {
@@ -1046,11 +1111,18 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
   // ללחוץ שוב על המסך רק כדי לראות אותן.
   const [menuOpen, setMenuOpen] = useState(false);
   const timer = useRef(null);
+  // [desk] בעצירה הפקדים נשארים על המסך עד שממשיכים
+  const pausedRef = useRef(false);
+  const fsRef = useRef(null);
+  const press = useRef({ touch: false, surface: false });
+  const [note, setNote] = useState("");
+  const noteTimer = useRef(null);
+  const lastSkip = useRef(0);
 
   const show = useCallback((hold = false) => {
     setVisible(true);
     clearTimeout(timer.current);
-    if (!hold) timer.current = setTimeout(() => setVisible(false), 3500);
+    if (!hold && !(DESK && pausedRef.current)) timer.current = setTimeout(() => setVisible(false), 3500);
   }, []);
 
   useEffect(() => {
@@ -1075,13 +1147,100 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
   }, [videoRef, videoReady]);
 
   const togglePlay = useCallback((e) => {
-    e.stopPropagation();
+    e?.stopPropagation();
     const v = videoRef.current;
-    if (v) v.paused ? v.play() : v.pause();
+    if (v) v.paused ? v.play()?.catch?.(() => {}) : v.pause();
   }, [videoRef]);
+
+  useEffect(() => {
+    if (!DESK) return;
+    pausedRef.current = !playing;
+    show();
+  }, [playing, show]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!DESK || !v) return;
+    try {
+      const x = parseFloat(localStorage.getItem(VOL_KEY));
+      if (x > 0 && x <= 1) v.volume = x;
+    } catch {}
+  }, [videoRef, videoReady]);
+
+  // [desk] קיצורי מקלדת. e.code ולא e.key, כדי שיעבדו גם כשהמקלדת בעברית.
+  //
+  // בלי זה רווח הפעיל את הכפתור האחרון שנלחץ: אחרי כניסה למסך מלא הוא
+  // הוציא ממסך מלא במקום לעצור את הסרט.
+  const onKeyRef = useRef(null);
+  onKeyRef.current = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target?.closest?.('input:not([type="range"]), textarea, select, [contenteditable="true"]')) return;
+    const v = videoRef.current;
+    if (!v) return;
+    const say = (txt) => {
+      setNote(txt);
+      clearTimeout(noteTimer.current);
+      noteTimer.current = setTimeout(() => setNote(""), 900);
+    };
+    const skip = (side) => {
+      const now = Date.now();
+      if (isLive || now - lastSkip.current < 150) return;   // החזקת המקש
+      lastSkip.current = now;
+      onSkip(side);
+    };
+    const vol = (d) => say(`עוצמה ${Math.round(changeVolume(v, (v.muted ? 0 : v.volume) + d) * 100)}%`);
+    switch (e.code) {
+      case "Space": {
+        // מי שהגיע לכפתור עם Tab מפעיל אותו ברווח, כמו בכל אתר
+        const a = document.activeElement;
+        if (a?.tagName === "BUTTON" && a.closest("[data-cvp]") && a.matches(":focus-visible")) return;
+        if (!e.repeat) togglePlay();
+        break;
+      }
+      case "KeyK": if (!e.repeat) togglePlay(); break;
+      case "ArrowRight": case "KeyL": skip("forward"); break;
+      case "ArrowLeft": case "KeyJ": skip("back"); break;
+      case "ArrowUp": vol(0.05); break;
+      case "ArrowDown": vol(-0.05); break;
+      case "KeyM": if (!e.repeat) { v.muted = !v.muted; say(v.muted ? "מושתק" : "הקול חזר"); } break;
+      case "KeyF": if (!e.repeat) fsRef.current?.(); break;
+      case "Escape": if (!menuOpen) return; setMenuOpen(false); break;
+      default: return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    show();
+  };
+  useEffect(() => {
+    if (!DESK) return;
+    // מה שנלחץ כדי לפתוח את הסרט נשאר מסומן מתחת לנגן
+    const a = document.activeElement;
+    if (a && a !== document.body && !a.closest?.("[data-cvp]")) a.blur?.();
+    const down = (e) => onKeyRef.current(e);
+    // בפיירפוקס הכפתור המסומן נלחץ בשחרור הרווח
+    const up = (e) => {
+      const f = document.activeElement;
+      if (e.code === "Space" && f?.tagName === "BUTTON" && !f.matches(":focus-visible")) e.preventDefault();
+    };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      clearTimeout(noteTimer.current);
+    };
+  }, []);
 
   // לחיצה בכל מקום על המסך — Toggle: אם מוצג מסתיר, אם מוסתר מציג
   const handleOverlayClick = useCallback((e) => {
+    // [desk] בעכבר: לחיצה על הסרט עוצרת או ממשיכה. לחיצה שהתחילה על פקד
+    // (למשל גרירת הפס ששוחררה מעל הסרט) אינה לחיצה על הסרט.
+    if (DESK && !press.current.touch) {
+      if (!press.current.surface || e.target.closest(CTL)) return;
+      if (menuOpen) { setMenuOpen(false); show(); return; }
+      togglePlay();
+      return;
+    }
     // תפריט פתוח: הלחיצה סוגרת אותו ולא מכבה את הפקדים.
     if (menuOpen) { setMenuOpen(false); show(); return; }
     if (visible) {
@@ -1090,14 +1249,34 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
     } else {
       show();
     }
-  }, [visible, show, menuOpen]);
+  }, [visible, show, menuOpen, togglePlay]);
 
   return (
     <div
-      style={{ position: "absolute", inset: 0, zIndex: 10 }}
+      style={{ position: "absolute", inset: 0, zIndex: 10,
+               ...(DESK ? { cursor: visible ? "default" : "none", userSelect: "none" } : null) }}
       onClick={handleOverlayClick}
-      onDoubleClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (DESK && !press.current.touch && press.current.surface && !e.target.closest(CTL)) fsRef.current?.();
+      }}
+      {...(DESK ? {
+        onPointerDownCapture: (e) => {
+          press.current = { touch: e.pointerType === "touch", surface: !e.target.closest(CTL) };
+        },
+        // כפתור שנלחץ בעכבר לא נשאר מסומן, אחרת הרווח הבא ילחץ עליו שוב
+        onMouseDown: (e) => { if (e.target.closest("button")) e.preventDefault(); },
+        onPointerMove: (e) => { if (e.pointerType === "mouse" && !menuOpen) show(!!e.target.closest(CTL)); },
+        onPointerLeave: () => { if (!menuOpen) show(); },
+      } : null)}
     >
+      {note && (
+        <div role="status" style={{ position: "absolute", top: 84, left: "50%", transform: "translateX(-50%)", zIndex: 40,
+          background: "rgba(18,19,23,0.88)", color: "#fff", padding: "9px 18px", borderRadius: 99, fontSize: 15,
+          fontWeight: 700, direction: "rtl", border: "1px solid rgba(255,255,255,0.14)", pointerEvents: "none" }}>
+          {note}
+        </div>
+      )}
       {/* TopBar — נעלם/מופיע עם הכפתורים */}
       <TopBar title={title} episode={episode} onClose={onClose} visible={visible} />
 
@@ -1143,7 +1322,7 @@ function ControlsLayer({ videoRef, title, episode, onClose, onSkip, skipAnim, is
       )}
 
       <BottomBar videoRef={videoRef} onSkip={onSkip} visible={visible} isLive={isLive} videoReady={videoReady}
-        menuOpen={menuOpen} setMenuOpen={setMenuOpen} knownDuration={knownDuration} />
+        menuOpen={menuOpen} setMenuOpen={setMenuOpen} knownDuration={knownDuration} fsRef={fsRef} />
       {!isLive && <NextEpisodeButton videoRef={videoRef} onNext={onNextEpisode} label={nextEpisodeLabel} videoReady={videoReady} />}
       <SkipAnim side={skipAnim} />
     </div>
@@ -1913,7 +2092,7 @@ function IframePlayer({ src, movie, onClose }) {
       <iframe
         key={src}
         src={src}
-        onLoad={() => setLoaded(true)}
+        onLoad={(e) => { setLoaded(true); if (DESK) e.currentTarget.focus(); }}
         style={{ flex: 1, width: "100%", border: "none", display: "block", minHeight: 0 }}
         allowFullScreen
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
