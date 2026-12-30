@@ -3,9 +3,10 @@
 zv_search_bot — בוט חיפוש אישי. הבעלים, ומי שהוא אישר בתפריט המנהל (/admin).
 
 כותבים לבוט שם של סדרה/סרט ←
-  1. כל החשבונות המחוברים (pool, kind=user) סורקים את *כל* הקבוצות והערוצים
-     שהם חברים בהם (כולל ארכיון), לא רק את המאגרים שהוגדרו בגיבוי. כל קבוצה
-     נסרקת פעם אחת, והעבודה מתחלקת בין החשבונות.
+  1. מחפשים ברשימת הקבצים השמורה (zv_search_index) של *כל* הקבוצות והערוצים שכל
+     החשבונות המחוברים (pool, kind=user) חברים בהם, כולל ארכיון, וביחד איתה
+     בחיפוש הכללי של טלגרם, שמביא גם מה שעלה הרגע. לוקח שניות.
+     ‎/full — הסריקה הישנה, קבוצה-קבוצה. בלי הרשימה (SB_INDEX=0) זו הדרך היחידה.
   2. התאמה מדויקת לשם; כפילויות יורדות; לכל פרק נבחרת הגרסה הטובה.
   3. השליחה לפי הסדר: עונה 1 פרק 1, 2, 3 … עונה 2 …
      חשבון מעביר את הקובץ לבוט, והבוט שולח אותו לבעלים. שום דבר לא יורד לשרת.
@@ -20,9 +21,11 @@ zv_search_bot — בוט חיפוש אישי. הבעלים, ומי שהוא אי
 משתמשים:           DATA_DIR/search_bot_users.json
 """
 import asyncio
+import functools
 import json
 import os
 import re
+import sqlite3
 import time
 import unicodedata
 from collections import Counter, defaultdict
@@ -30,6 +33,9 @@ from collections import Counter, defaultdict
 VEXT = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".flv", ".webm", ".ts", ".m2ts", ".mts",
         ".mpg", ".mpeg", ".vob", ".3gp", ".ogv", ".divx", ".xvid", ".rm", ".rmvb", ".asf", ".f4v")
 CHATS_TTL = 6 * 3600
+LIVE_WAIT = float(os.environ.get("SB_LIVE_WAIT", "4"))     # כמה לחכות לחיפוש הכללי כשהרשימה מלאה
+BUILD_WAIT = float(os.environ.get("SB_BUILD_WAIT", "12"))  # וכשהיא עוד בבנייה
+CHECK_WAIT = float(os.environ.get("SB_CHECK_WAIT", "6"))   # בדיקה שהקבצים עוד קיימים, לפני שליחה
 SCAN_GAP = float(os.environ.get("SB_SCAN_GAP", "0.7"))     # בין בקשות חיפוש, לכל חשבון
 FWD_GAP = float(os.environ.get("SB_FWD_GAP", "12"))        # בין העברות, לכל חשבון
 SEND_GAP = float(os.environ.get("SB_SEND_GAP", "1.2"))     # בין הודעות של הבוט לבעלים
@@ -42,7 +48,8 @@ PAGE = 8
 HELP = ("כתוב לי שם של סדרה או סרט ואני אחפש ואשלח לך לפי הסדר.\n\n"
         "אפשר גם:\n• פאודה עונה 2\n• פאודה עונה 2 פרק 3-10\n• פאודה 720\n• שם מדובב\n"
         "• פאודה / Fauda — שני שמות ביחד, כדי למצוא גם קבצים באנגלית\n\n"
-        "/stop — עוצר את מה שרץ עכשיו\n/status — מה הבוט עושה עכשיו")
+        "/stop — עוצר את מה שרץ עכשיו\n/status — מה הבוט עושה עכשיו\n"
+        "/full ואז השם — חיפוש יסודי ואיטי, קבוצה-קבוצה")
 
 # ── זיהוי שם / עונה / פרק ────────────────────────────────────────────────────
 _ORD = {"ראשונה": 1, "שניה": 2, "שנייה": 2, "שלישית": 3, "רביעית": 4, "חמישית": 5, "שישית": 6,
@@ -131,26 +138,28 @@ def _runs(n):
 class Parser:
     def __init__(self, clean=None):
         self.clean = clean or (lambda s: s)
+        self._seg = functools.lru_cache(8192)(self._title)  # אותן שורות חוזרות באלפי קבצים
+
+    def _title(self, seg):
+        t = _pre(seg)
+        ep = find_ep(seg)
+        if ep:
+            t = t[:ep[3]]
+        t = re.sub(r"\[[^\]]*\]", " ", t)
+        try:
+            c = self.clean(t) or ""
+        except Exception:
+            c = t
+        n = norm(_NOISE.sub(" ", c))
+        n = _no_year(re.sub(r"(?<!\S)(?:\d{3,4}p|4k|fhd|uhd|hd|hevc|x26[45]|web dl|webrip|bluray)(?!\S)", " ", n))
+        n = re.sub(r"\s+", " ", n).strip()
+        return [x for x in [n] + _runs(n) if x]
 
     def titles(self, text):
         out = []
         for seg in re.split(r"[\n|•/]+", str(text or ""))[:14]:
-            if not seg.strip():
-                continue
-            t = _pre(seg)
-            ep = find_ep(seg)
-            if ep:
-                t = t[:ep[3]]
-            t = re.sub(r"\[[^\]]*\]", " ", t)
-            try:
-                c = self.clean(t) or ""
-            except Exception:
-                c = t
-            n = norm(_NOISE.sub(" ", c))
-            n = _no_year(re.sub(r"(?<!\S)(?:\d{3,4}p|4k|fhd|uhd|hd|hevc|x26[45]|web dl|webrip|bluray)(?!\S)", " ", n))
-            n = re.sub(r"\s+", " ", n).strip()
-            for x in [n] + _runs(n):
-                if x and x not in out:
+            for x in self._seg(seg) if seg.strip() else ():
+                if x not in out:
                     out.append(x)
         return out
 
@@ -396,7 +405,7 @@ class Session:
         return self.uid == self.core.owner
 
     # · סריקה
-    async def scan(self, q, say):
+    async def scan(self, q, say, full=False):
         """חיפוש אחד בכל פעם, גם כשכמה משתמשים כותבים ביחד."""
         got = asyncio.ensure_future(self.scan_lock.acquire())
         try:
@@ -406,12 +415,113 @@ class Session:
                     return [], 0, 0
                 if not got.done():
                     await say("⏳ רץ עכשיו חיפוש אחר. החיפוש שלך הבא בתור.", stop=True)
-            return await self._scan(q, say)
+            if full or not self.index:
+                return await self._scan(q, say)
+            try:
+                return await self._quick(q, say)
+            except sqlite3.Error as ex:                 # הרשימה נפגעה — עדיין עונים, בדרך הישנה
+                self.log.warning("search_bot: רשימת הקבצים: %s", ex)
+                return await self._scan(q, say)
         finally:
             if got.done() and not got.cancelled():
                 self.scan_lock.release()
             else:
                 got.cancel()
+
+    async def _quick(self, q, say):
+        """מהרשימה השמורה + החיפוש הכללי של טלגרם, במקביל."""
+        ix = self.index
+        ix.fg += 1                                      # הבנייה ברקע מפנה את הדרך
+        live = []
+        try:
+            await self.load_chats(say)
+            chats = {k: c for k, c in self.chats.items() if self.is_owner or not c["basic"]}
+            names, whole, hits = [_no_year(x) for x in q["alts"]], ix.complete, {}
+            live = [asyncio.create_task(self._global(b, q, chats, hits)) for b in self.accounts()]
+            if not whole:                               # ערוץ שכולו הסדרה הזו ועוד לא נסרק — עכשיו
+                accts = {b["name"]: b for b in self.accounts()}
+                home = [k for k, c in chats.items() if not ix.finished(k)
+                        and any(f" {t} " in f" {norm(c['title'])} " for t in names)][:12]
+                for i, k in enumerate(home):
+                    ns = [n for n in chats[k]["accts"] if n in accts]
+                    if ns:
+                        live.append(asyncio.create_task(ix.crawl(accts[ns[i % len(ns)]], k, 30, fg=True)))
+            end = time.time() + (LIVE_WAIT if whole else BUILD_WAIT)
+            while live and time.time() < end and not self.stop and any(not t.done() for t in live):
+                await asyncio.wait(live, timeout=max(0.05, min(1, end - time.time())))
+                await say(f"🔎 מחפש «{q['raw']}»… נמצאו עד עכשיו {len(hits)}", stop=True)
+            found = await ix.search(names, chats)       # אחרי ה-home, כדי לכלול גם אותו
+            for k, h in hits.items():
+                found.setdefault(k, h)
+            return list(found.values()), len(chats), 0
+        finally:
+            ix.fg -= 1
+            for t in live:
+                t.cancel()
+
+    async def _global(self, b, q, chats, hits):
+        from pyrogram import enums
+
+        async def one(query, f):
+            async for m in b["client"].search_global(query, filter=f, limit=1000):
+                c = chats.get(int(m.chat.id)) if m.chat else None
+                if c is None:
+                    continue
+                h = make_hit(self.parser, m, int(m.chat.id), b["name"] if c["basic"] else None, c["title"])
+                if h:
+                    h["prot"] = c["prot"] or bool(getattr(m, "has_protected_content", False))
+                    hits.setdefault((h["chat"], h["msg"]), h)
+        got = await asyncio.gather(*(one(x, f) for x in q["find"] for f in (
+            enums.MessagesFilter.VIDEO, enums.MessagesFilter.DOCUMENT)), return_exceptions=True)
+        for ex in got:
+            if isinstance(ex, Exception):
+                self.log.info("search_bot: חיפוש כללי דרך %s: %s: %s", b["name"], type(ex).__name__, ex)
+
+    async def verify(self, items):
+        """לפני שליחה: הקובץ שנבחר עוד קיים? מה שנמחק יורד, והפרק עובר לעותק הבא. מוגבל בזמן."""
+        accts = {b["name"]: b for b in self.accounts()}
+        ok, end = set(), time.time() + CHECK_WAIT
+
+        async def ask(b, chat, cs):
+            try:
+                ms = await b["client"].get_messages(chat, [c["msg"] for c in cs], replies=0)
+            except Exception as ex:                     # לא הצלחנו לבדוק — משאירים, השליחה תחליט
+                self.log.info("search_bot: בדיקת קבצים ב-%s: %s", chat, ex)
+                return [], cs
+            live = {m.id: str(getattr(media_of(m), "file_unique_id", "") or "") for m in ms or [] if media_of(m)}
+            bad = [c for c in cs if live.get(c["msg"]) not in (c["uid"], f"{chat}:{c['msg']}")
+                   and not (c["msg"] in live and not live[c["msg"]])]
+            return bad, cs
+        while time.time() < end and not self.stop:
+            by = defaultdict(list)
+            for it in items:
+                if it["c"] and (it["c"][0]["chat"], it["c"][0]["msg"]) not in ok:
+                    by[it["c"][0]["chat"]].append(it["c"][0])
+            jobs, use = [], Counter()
+            for chat, cs in by.items():
+                c = self.chats.get(chat) or {"accts": []}
+                ns = [n for n in ([cs[0]["acct"]] if cs[0]["acct"] else c["accts"]) if n in accts]
+                if not ns:
+                    ok.update((c["chat"], c["msg"]) for c in cs)
+                    continue
+                n = min(ns, key=lambda x: use[x])
+                use[n] += 1
+                jobs += [asyncio.create_task(ask(accts[n], chat, cs[i:i + 100])) for i in range(0, len(cs), 100)]
+            if not jobs:
+                return
+            done, late = await asyncio.wait(jobs, timeout=max(0.1, end - time.time()))
+            for t in late:
+                t.cancel()
+            gone = set()
+            for t in done:
+                bad, cs = t.result()
+                gone.update((c["chat"], c["msg"]) for c in bad)
+                ok.update((c["chat"], c["msg"]) for c in cs)
+            if gone:
+                self.log.info("search_bot: %d קבצים כבר לא קיימים, עוברים לעותק הבא", len(gone))
+                await asyncio.to_thread(self.index.db.drop, list(gone))
+                for it in items:
+                    it["c"] = [c for c in it["c"] if (c["chat"], c["msg"]) not in gone]
 
     async def _scan(self, q, say):
         await self.load_chats(say)
@@ -670,6 +780,11 @@ class Session:
         await self.send(txt)
 
     async def start_items(self, name, items):
+        if self.index:
+            try:
+                await self.verify(items)
+            except Exception as ex:                     # הבדיקה היא תוספת; השליחה לא תלויה בה
+                self.log.warning("search_bot: בדיקה לפני שליחה: %s: %s", type(ex).__name__, ex)
         self.job = {"name": name, "items": items, "pos": 0, "sent": 0, "failed": [], "season": None}
         self.save()
         await self.run_job()
@@ -696,7 +811,8 @@ class Session:
         await self.send(f"🎬 {name}{foot}\n\nשולח את הגרסה הכי טובה שמצאתי.")
         await self.start_items(name, [{"label": name, "s": None, "c": c}])
 
-    async def handle_query(self, text):
+    async def handle_query(self, text, full=False):
+        full, t0 = full or not self.index, time.time()
         q = parse_query(text)
         if len(q["title"]) < 2:
             await self.send("כתוב שם של סדרה או סרט (לפחות 2 אותיות).")
@@ -710,15 +826,20 @@ class Session:
         if not self.accounts():
             await self.send("אין כרגע חשבונות מחוברים. נסה שוב בעוד דקה.")
             return
-        hits, total, missed = await self.scan(q, say)
+        hits, total, missed = await self.scan(q, say, full)
         if self.stop:
             await say("⏹ החיפוש נעצר", final=True)
             return
         ser, mov, near = organize(hits, q)
-        await say(f"🔎 «{q['raw']}» — סרקתי {total - missed} מתוך {total} קבוצות", final=True)
+        part = not full and not self.index.complete
+        await say(f"🔎 «{q['raw']}» — " + (f"סרקתי {total - missed} מתוך {total} קבוצות" if full else
+                  f"חיפשתי ב-{total} קבוצות תוך {max(1, round(time.time() - t0))} שנ׳"), final=True)
         foot = f"\n\n⚠️ {missed} קבוצות לא נסרקו (הגבלה של טלגרם או אין גישה)" if missed else ""
         if off:
             foot += f"\n\n⚠️ {off} חשבונות לא מחוברים כרגע, אז לא חיפשתי בקבוצות שרק הם רואים"
+        if part:
+            foot += (f"\n\n⏳ רשימת הקבצים עוד בבנייה ({self.index.percent()}%), אז אולי חסר משהו.\n"
+                     f"לחיפוש יסודי ואיטי: /full {text.strip()[:80]}")
         if q["season"] is not None or q["ep"]:
             mov = []
         opts = []
@@ -737,6 +858,9 @@ class Session:
             return
         head = "מצאתי כמה דברים בשם הזה. מה לשלוח?"
         if not opts:
+            if not near and self.index:                 # שגיאת כתיב — מציעים, לא שולחים לבד
+                near = await self.index.similar([_no_year(x) for x in q["alts"]], {
+                    k: c for k, c in self.chats.items() if self.is_owner or not c["basic"]})
             if not near:
                 await self.send(f"לא מצאתי «{q['raw']}» באף קבוצה.{foot}\n\nנסה עם השם באנגלית: {q['raw']} / English name")
                 return
@@ -753,14 +877,14 @@ class Session:
         await self.send(head, self._kb([[(t, f"p:{sid}:{i}")] for i, (t, _) in enumerate(opts)]))
 
     # · התור
-    async def ask(self, text):
+    async def ask(self, text, full=False):
         if self.queue.qsize() >= GUEST_QUEUE and not self.is_owner:
             await self.send("יש לך כבר כמה חיפושים בתור. חכה שיסתיימו, או שלח /stop.")
             return
         self.core.touch(self.uid)
         if self.busy:
             await self.send(f"⏳ עדיין עובד על: {self.busy}\n«{text}» נכנס לתור.")
-        self.queue.put_nowait(("q", text))
+        self.queue.put_nowait(("full" if full else "q", text))
 
     async def do_stop(self):
         while not self.queue.empty():
@@ -785,8 +909,8 @@ class Session:
             await self._guard(self._resume())
         while True:
             kind, x = await self.queue.get()
-            self.busy = x if kind == "q" else "הבחירה שלך"
-            await self._guard(self.handle_query(x) if kind == "q" else x())
+            self.busy = "הבחירה שלך" if kind == "f" else x
+            await self._guard(x() if kind == "f" else self.handle_query(x, kind == "full"))
 
     async def _resume(self):
         await self.send(f"🔄 השרת הופעל מחדש. ממשיך את {self.busy} מאיפה שעצרתי "
@@ -834,6 +958,14 @@ class SearchBot:
         self.adding = False                             # המנהל לחץ "הוסף משתמש"
         self.users, self.open = {}, True
         self.load_users()
+        self.index = None
+        if os.environ.get("SB_INDEX", "1") != "0":
+            try:                                        # בלי הרשימה הבוט עובד כמו קודם, קבוצה-קבוצה
+                import sys
+                import zv_search_index
+                self.index = zv_search_index.Index(self, sys.modules[__name__])
+            except Exception as ex:
+                self.log.warning("search_bot: רשימת הקבצים לא נטענה: %s: %s", type(ex).__name__, ex)
 
     # · קבצים
     def _write(self, path, data):
@@ -988,7 +1120,10 @@ class SearchBot:
             return ("➕ הוספת משתמש\n\nשלח לי עכשיו את המזהה שלו (מספר) או את ה-@שם שלו.\n"
                     "אם אין לך — בקש ממנו לשלוח /start לבוט, ותקבל בקשה לאישור."), [[("✖️ ביטול", "a:home")]]
         if p[0] == "status":
-            return self.status(), [[("🔄 רענן", "a:status")], [("↩️ חזרה", "a:home")]]
+            ix = self.index
+            return self.status(), [[("🔄 רענן", "a:status")]] + (
+                [[("▶️ המשך את בניית הרשימה" if ix.paused else "⏸ השהה את בניית הרשימה", "a:idx")]] if ix else []) + [
+                [("↩️ חזרה", "a:home")]]
         n = {k: len(self.by(k)) for k in self.ST}
         return (f"👑 תפריט מנהל\n\nמאושרים: {n['ok']} · ממתינים: {n['wait']} · חסומים: {n['no']}\n"
                 + ("🔓 אנשים חדשים יכולים לבקש אישור" if self.open else "🔒 סגור לבקשות חדשות")), [
@@ -1011,8 +1146,13 @@ class SearchBot:
                 return
             note = await self.set_user(uid, p[0])
             d = f"u:{uid}" if uid in self.users else "home"
+        elif p[0] == "idx" and self.index:
+            await self.index.pause(not self.index.paused)
+            d = "status"
         text, rows = self.screen(d)
         text += note
+        if d == "status" and self.index:
+            text += "\n\n" + await self.index.status()
         try:
             await msg.edit_text(text, reply_markup=self._kb(rows))
         except self.FloodWait as ex:
@@ -1093,6 +1233,12 @@ class SearchBot:
     def accounts(self):
         return [b for b in self.ns["_stream_bots"] if b.get("kind") == "user"]
 
+    def uid_of(self, name):
+        return next((int(b.get("uid") or 0) for b in self.accounts() if b["name"] == name), 0)
+
+    def name_of(self, uid):
+        return next((b["name"] for b in self.accounts() if uid and int(b.get("uid") or 0) == uid), None)
+
     async def _uid(self, b):
         if not b.get("uid"):
             try:
@@ -1111,14 +1257,21 @@ class SearchBot:
             await say(f"⏳ השרת עלה לא מזמן והחשבונות עדיין מתחברים: {n} מתוך {exp}.\nאתחיל לבד כשכולם יהיו מחוברים.", stop=True)
             await asyncio.sleep(3)
 
-    async def load_chats(self, say=None):
+    def _have_chats(self):
+        return bool(self.chats and time.time() - self.chats_t < CHATS_TTL
+                    and {b["name"] for b in self.accounts()} <= self.chats_of)
+
+    async def load_chats(self, say=None, force=False):
+        if not force and self._have_chats():            # גם באמצע רענון ברקע — לא מחכים
+            return
         async with self.load_lock:
             names = {b["name"] for b in self.accounts()}
-            if self.chats and time.time() - self.chats_t < CHATS_TTL and names <= self.chats_of:
+            if not force and self._have_chats():
                 return
-            out = {}
+            out, bad = {}, set()
 
             async def one(b):
+                await self._uid(b)
                 for arch in (False, True):
                     for _ in range(3):
                         try:
@@ -1129,7 +1282,10 @@ class SearchBot:
                                 e = out.setdefault(int(c.id), {
                                     "title": str(c.title or c.id), "accts": [],
                                     "prot": bool(getattr(c, "has_protected_content", False)),
-                                    "basic": int(c.id) > -1000000000000})
+                                    "basic": int(c.id) > -1000000000000, "top": 0})
+                                tm = getattr(d, "top_message", None)
+                                if not e["basic"] or not e["accts"]:
+                                    e["top"] = max(e["top"], int(getattr(tm, "id", 0) or 0))
                                 if b["name"] not in e["accts"]:
                                     e["accts"].append(b["name"])
                             break
@@ -1137,10 +1293,12 @@ class SearchBot:
                             v = int(getattr(ex, "value", 60) or 60) + 1
                             self.log.info("search_bot: קבוצות של %s — המתנה %ds", b["name"], v)
                             if v > 180:
+                                bad.add(b["name"])
                                 break
                             await asyncio.sleep(v)
                         except Exception as ex:
                             self.log.warning("search_bot: קבוצות של %s (ארכיון=%s): %s", b["name"], arch, ex)
+                            bad.add(b["name"])
                             break
             job = asyncio.gather(*(one(b) for b in self.accounts()))
             try:
@@ -1150,6 +1308,12 @@ class SearchBot:
                         await say(f"📋 טוען את רשימת הקבוצות של כל החשבונות… {len(out)} עד עכשיו", stop=True)
             finally:
                 job.cancel()
+            for cid, c in self.chats.items():           # חשבון שהקריאה שלו נכשלה — נשאר מה שידענו
+                for n in c["accts"]:
+                    if n in bad and n in names:
+                        e = out.setdefault(cid, {**c, "accts": []})
+                        if n not in e["accts"]:
+                            e["accts"].append(n)
             self.chats, self.chats_t, self.chats_of = out, time.time(), names
 
     # · אירועים
@@ -1184,14 +1348,20 @@ class SearchBot:
             await self.tell(uid, text, self._kb(rows))
         elif cmd == "/status":
             x = self.sessions.get(uid)
-            await self.tell(uid, self.status() if own else
+            extra = "\n\n" + await self.index.status() if own and self.index else ""
+            await self.tell(uid, self.status() + extra if own else
                             f"הבוט פועל. עובד עכשיו על: {x.busy}" if x and x.busy else "הבוט פועל. כתוב שם של סדרה או סרט.")
         elif cmd == "/stop":
             await self.session(uid).do_stop()
+        elif cmd == "/full":
+            name = text.partition(" ")[2].strip()
+            if name:
+                await self.session(uid).ask(name, full=True)
+            else:
+                await self.tell(uid, "כתוב את השם אחרי הפקודה, למשל: /full פאודה")
         elif cmd == "/groups" and own:
             await self.tell(uid, "רגע, סופר את הקבוצות…")
-            self.chats_t = 0
-            await self.load_chats()
+            await self.load_chats(force=True)
             per = Counter(n for c in self.chats.values() for n in c["accts"])
             who = {b["name"]: b.get("who") or b["name"] for b in self.accounts()}
             await self.tell(uid, f"אני רואה {len(self.chats)} קבוצות וערוצים:\n"
@@ -1222,7 +1392,8 @@ class SearchBot:
         """כפתור ה'תפריט' של טלגרם. רק נוחות — אם נכשל, ממשיכים."""
         try:
             from pyrogram.types import BotCommand as C, BotCommandScopeChat, BotCommandScopeDefault
-            base = [C("start", "איך משתמשים"), C("stop", "עצור את מה שרץ"), C("status", "מה הבוט עושה עכשיו")]
+            base = [C("start", "איך משתמשים"), C("stop", "עצור את מה שרץ"), C("status", "מה הבוט עושה עכשיו"),
+                    C("full", "חיפוש יסודי ואיטי: /full ואז השם")]
             await self.bot.set_bot_commands(base, scope=BotCommandScopeDefault())
             await self.bot.set_bot_commands([C("admin", "תפריט מנהל")] + base + [C("groups", "כמה קבוצות אני רואה")],
                                             scope=BotCommandScopeChat(chat_id=self.owner))
@@ -1248,6 +1419,8 @@ class SearchBot:
         for uid, job in jobs.items():
             if self.allowed(uid):
                 self.session(uid, job)
+        if self.index:
+            self.index.start()
         await self._commands()
 
     async def close(self):
@@ -1255,6 +1428,11 @@ class SearchBot:
         for x in self.sessions.values():
             if x.task:
                 x.task.cancel()
+        if self.index:
+            try:
+                await asyncio.wait_for(self.index.close(), 4)
+            except Exception as ex:
+                self.log.info("search_bot: סגירת הרשימה: %s", ex)
         if self.bot:
             await self.bot.stop()
 

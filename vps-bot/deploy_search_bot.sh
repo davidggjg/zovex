@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ZOVEX · בוט חיפוש אישי: מחפש בכל הקבוצות של כל החשבונות ושולח לפי הסדר.
-#   sudo ZOVEX_OWNER=<ID> ZOVEX_REF=<SHA> bash deploy_search_bot.sh [--rollback]
+#   sudo ZOVEX_OWNER=<ID> ZOVEX_REF=<SHA> bash deploy_search_bot.sh [--previous|--rollback]
+#   --previous = חזרה לגרסת הבוט שהייתה לפני ההתקנה · --rollback = הסרת הבוט
 set -u
 DIR=/opt/zovex-bot; LIVE=$DIR/main.py; SVC=zovex-bot; API=http://127.0.0.1:8000
 PY=$DIR/venv_k/bin/python; [ -x "$PY" ] || PY=$DIR/venv/bin/python; [ -x "$PY" ] || PY=python3
@@ -8,14 +9,19 @@ REF="${ZOVEX_REF:-claude/telegram-bots-video-freezing-m8rk0n}"
 T=$(mktemp -d /tmp/sb_XXXX); trap 'rm -rf "$T"' EXIT
 die(){ echo "❌ $*" >&2; exit 1; }
 wait_up(){ for _ in $(seq 1 80); do curl -fsS -m 3 "$API/ping" >/dev/null 2>&1 && return 0; sleep 3; done; return 1; }
-for f in fix_search_bot.py zv_search_bot.py; do
+if [ "${1:-}" = "--previous" ]; then
+  [ -f $DIR/zv_search_bot.py.bak ] || die "אין גרסה קודמת שמורה"
+  cp -p $DIR/zv_search_bot.py.bak $DIR/zv_search_bot.py
+  systemctl restart $SVC; wait_up && echo "✅ חזר לגרסה הקודמת"; exit 0
+fi
+for f in fix_search_bot.py zv_search_bot.py zv_search_index.py; do
   curl -fsSL "https://raw.githubusercontent.com/davidggjg/zovex/$REF/vps-bot/$f" -o "$T/$f" || die "הורדה נכשלה ($f)"
 done
 if [ "${1:-}" = "--rollback" ]; then
   MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" --revert
   systemctl restart $SVC; wait_up && echo "✅ הבוט הוסר"; exit 0
 fi
-"$PY" -m py_compile "$T/zv_search_bot.py" || die "הקובץ פגום — שום דבר לא השתנה"
+"$PY" -m py_compile "$T/zv_search_bot.py" "$T/zv_search_index.py" || die "הקובץ פגום — שום דבר לא השתנה"
 MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" --check || die "לא הוחל — שום דבר לא השתנה"
 
 # תיקיית הנתונים האמיתית — מתוך הגדרות השירות, כמו ש-main.py קורא אותה
@@ -48,9 +54,13 @@ print("✓ הבוט: @" + me["username"])' || die "לא הותקן — שום ד
   chown --reference="$DATA" "$CFG"
 fi
 OLD=""; if [ -f $DIR/zv_search_bot.py ] && grep -q "fix_search_bot" $LIVE; then
-  cp -p $DIR/zv_search_bot.py $DIR/zv_search_bot.py.bak && OLD=1
+  OLD=1; cmp -s "$T/zv_search_bot.py" $DIR/zv_search_bot.py || cp -p $DIR/zv_search_bot.py $DIR/zv_search_bot.py.bak
 fi
-install -m 644 "$T/zv_search_bot.py" $DIR/zv_search_bot.py; chown --reference=$LIVE $DIR/zv_search_bot.py
+"$PY" -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual table t using fts5(a)')" 2>/dev/null \
+  || echo "⚠️ חסרה בשרת תמיכה ברשימה מהירה. הבוט יעבוד, אבל לאט כמו קודם. שלח לי את השורה הזו"
+for f in zv_search_index.py zv_search_bot.py; do
+  install -m 644 "$T/$f" $DIR/$f; chown --reference=$LIVE $DIR/$f
+done
 MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" || die "השרת לא עודכן"
 echo
 echo "עובד רק אחרי הפעלה מחדש (גיבוי הערוצים ימשיך מאותה נקודה)."
@@ -59,13 +69,13 @@ if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
   systemctl restart $SVC || die "restart נכשל"
   if ! wait_up; then
     echo "⚠️ /ping לא ענה — משחזר"
-    if [ -n "$OLD" ]; then cp -p $DIR/zv_search_bot.py.bak $DIR/zv_search_bot.py
+    if [ -n "$OLD" ] && [ -f $DIR/zv_search_bot.py.bak ]; then cp -p $DIR/zv_search_bot.py.bak $DIR/zv_search_bot.py
     else MAIN_PY=$LIVE "$PY" -W ignore "$T/fix_search_bot.py" --revert; fi
     systemctl restart $SVC; die "שוחזר לגרסה הקודמת"
   fi
   sleep 8
-  journalctl -u $SVC --since "-3 min" --no-pager -o cat | grep -a "search_bot" | tail -3
-  echo "✅ השרת פעיל. שלח לבוט /admin"
+  journalctl -u $SVC --since "-3 min" --no-pager -o cat | grep -aE "search_(bot|index)" | tail -4
+  echo "✅ השרת פעיל. הרשימה נבנית לבד ברקע. שלח לבוט /status כדי לראות כמה הושלם"
 else
   echo "✅ מוחל ומחכה להפעלה הבאה"
 fi
