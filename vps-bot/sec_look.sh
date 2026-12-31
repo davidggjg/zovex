@@ -26,7 +26,7 @@ for f in /root/.ssh/authorized_keys /root/.ssh/authorized_keys2 /home/*/.ssh/aut
 
 echo; echo "── 2. כניסות שהצליחו (שעון UTC)"
 L=$(T 25 journalctl -t sshd -t sshd-session --since "-60 days" --no-pager -o short-iso | grep 'Accepted '; T 15 zgrep -h 'sshd.*Accepted ' /var/log/auth.log* )
-echo "$L" | sed -nE 's/^([0-9]{4}-[0-9-]+|[A-Z][a-z]{2} +[0-9]+)[T ]([0-9]{2}:[0-9]{2}).*Accepted ([a-z]+) for ([^ ]+) from ([0-9]+\.[0-9]+)\.[^ ]+ port ([0-9]+)[^:]*:?( [A-Z0-9-]+ SHA256:(.{8}))?.*/\6 \1 \2 \4 \3 \5.x.x \8/p' | sort -u -k1,1 | cut -d' ' -f2- | sort | awk '{d=$1; m=$0; sub(/ [0-9][0-9]:[0-9][0-9]/,"",m); if(!(m in c)){o[++n]=m} c[m]++} END{for(i=1;i<=n;i++) print "•  "o[i]" ×"c[o[i]]}' | tail -30
+echo "$L" | sed -nE 's/^([0-9]{4}-[0-9-]+|[A-Z][a-z]{2} +[0-9]+)[T ]([0-9]{2}:[0-9]{2}).*Accepted ([a-z]+) for ([^ ]+) from ([0-9]+\.[0-9]+)\.[^ ]+ port ([0-9]+)[^:]*:?( [A-Z0-9-]+ SHA256:(.{8}))?.*/\6 \1 \2 \4 \3 \5.x.x \8/p' | sort -u -k1,1 | cut -d' ' -f2- | sort | awk '{d=$1; m=$0; sub(/ [0-9][0-9]:[0-9][0-9]/,"",m); if(!(m in c)){o[++n]=m} c[m]++} END{for(i=1;i<=n;i++) print "•  "o[i]" ×"c[o[i]]}' | tail -60
 echo "•  היומן מתחיל ב: $(T 10 journalctl --no-pager -o short-iso | head -1 | cut -c1-16)"
 
 echo; echo "── 3. דברים שרצים לבד"

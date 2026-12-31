@@ -77,7 +77,7 @@ systemctl is-enabled unattended-upgrades >/dev/null 2>&1 && ok "עדכוני א�
 
 echo; echo "── 4. כניסה לשרת ורשת"
 S=$(sshd -T 2>/dev/null); g(){ echo "$S" | awk -v k="$1" '$1==k{print $2;exit}'; }
-inf "SSH: root=$(g permitrootlogin) סיסמה=$(g passwordauthentication) · מפתחות מורשים: $(grep -cE '^(ssh|ecdsa|sk)-' /root/.ssh/authorized_keys 2>/dev/null || true)"
+inf "SSH: root=$(g permitrootlogin) סיסמה=$(g passwordauthentication) · מפתחות מורשים: $(ssh-keygen -lf /root/.ssh/authorized_keys 2>/dev/null | grep -c ':')"
 systemctl is-active fail2ban >/dev/null 2>&1 && ok "fail2ban פועל · חסומים עכשיו: $(fail2ban-client status sshd 2>/dev/null | awk -F: '/Currently banned/{print $2+0}')" || bad "fail2ban לא פועל: אפשר לנחש סיסמת SSH בלי הגבלה"
 if has ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then ok "חומת אש פעילה"; else bad "חומת אש כבויה"; fi
 inf "פתוח לעולם: $(ss -Htlnp 2>/dev/null | awk '$4!~/^(127\.|\[::1\])/{n=split($4,a,":"); p=$0; sub(/.*users:\(\("/,"",p); sub(/".*/,"",p); print a[n]"("p")"}' | sort -un | tr '\n' ' ')"
