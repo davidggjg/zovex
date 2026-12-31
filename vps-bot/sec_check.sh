@@ -52,7 +52,22 @@ P
 else inf "אין כאן סביבת פייתון של ZOVEX, מדלג"; fi
 
 echo; echo "── 3. מערכת ההפעלה"
-inf "$(. /etc/os-release; echo "$PRETTY_NAME") · $(dpkg-query -W -f '${Package} ${Version} · ' nginx ffmpeg openssh-server 2>/dev/null)"
+. /etc/os-release; inf "$PRETTY_NAME · רשימת העדכונים בשרת רועננה: $(stat -c %y /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists 2>/dev/null | sort | tail -1 | cut -c1-10)"
+v(){ dpkg-query -W -f '${db:Status-Status} ${Version}\n' "$1" 2>/dev/null | awk '$1=="installed"{print $2}' | head -1; }
+# הגרסאות המתוקנות של אובונטו 22.04, נכון ל-31.12.2026
+chk(){ local V; V=$(v "$1"); [ -z "$V" ] && return
+  if [ "$VERSION_ID" != 22.04 ]; then inf "$2: $V"
+  elif dpkg --compare-versions "$V" ge "$3"; then ok "$2 מעודכן ($V)"; else bad "$2 ישן: $V, צריך $3"; fi; }
+chk nginx "nginx (האתר)" 1.18.0-6ubuntu14.25
+chk openssh-server "SSH (הכניסה לשרת)" 1:8.9p1-3ubuntu0.18
+chk libssl3 "OpenSSL (הצפנה)" 3.0.2-0ubuntu1.31
+P=$( { ls /usr/bin/php[0-9]* /usr/sbin/php-fpm* /usr/local/bin/php 2>/dev/null; dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'php*' 'libapache2-mod-php*' 2>/dev/null | awk '$1=="installed"{print $2}'; } | xargs -r -n1 basename | sort -u | tr '\n' ' ')
+[ -z "$P" ] && ok "אין PHP בשרת הזה" || { bad "יש PHP בשרת הזה: $P"; V=$(v php8.1-common); [ -n "$V" ] && chk php8.1-common "PHP" 8.1.2-1ubuntu2.32; }
+V=$(v ffmpeg); [ -z "$V" ] && has ffmpeg && V="לא מאובונטו: $(ffmpeg -version 2>/dev/null | awk 'NR==1{print $3}')"
+[ -n "$V" ] && case "$V" in *esm*) ok "ffmpeg עם תיקוני Ubuntu Pro ($V)";; 7:4.4*) bad "ffmpeg $V: בלי התיקונים של 2026";; *) inf "ffmpeg $V";; esac
+if has qbittorrent-nox; then V=$(timeout 5 qbittorrent-nox --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)*' | head -1)
+  dpkg --compare-versions "${V:-0}" ge 5.2.1 && ok "qBittorrent מעודכן ($V)" || bad "qBittorrent ישן: ${V:-?}, צריך 5.2.1 ומעלה · $(systemctl is-active qbittorrent-nox 2>/dev/null)"; fi
+for x in apache2 mysqld mariadbd postgres redis-server mongod docker node java webmin; do has $x && printf '•  מותקן גם: %s %s\n' "$x" "$( { [ $x = java ] && timeout 5 java -version 2>&1 | grep -i version || timeout 5 $x --version 2>/dev/null; } | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"; done
 if has apt-get; then
   N=$(apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null | grep '^Inst' | grep -ci security)
   [ "$N" = 0 ] && ok "אין עדכוני אבטחה שמחכים (לפי הבדיקה האחרונה של השרת)" || bad "$N עדכוני אבטחה מחכים: $(apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null | grep '^Inst' | grep -i security | awk '{print $2}' | head -12 | tr '\n' ' ')"
