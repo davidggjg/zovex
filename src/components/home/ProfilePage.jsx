@@ -63,7 +63,7 @@ const Tile = ({ icon, label, hint, onClick }) => (
   </button>
 );
 
-export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
+export default function ProfilePage({ user, historyCount = 0, onClearHistory, onPick, onSupport,
                                       loginWithGoogle, onLogout, onClose }) {
   const he = getLanguage() === "he";
   const name = user?.name || user?.given_name || "אורח";
@@ -154,6 +154,9 @@ export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
       </Section>
 
       <Section title={he ? "חשבון" : "Account"}>
+        {!!user && historyCount > 0 && (
+          <Row icon="trash" danger label={he ? "נקה היסטוריית צפייה" : "Clear watch history"} onClick={onClearHistory} />
+        )}
         <Row icon="logout" danger last
              label={user ? (he ? "יציאה מהחשבון" : "Sign out") : (he ? "יציאה ממצב אורח" : "Leave guest mode")}
              onClick={onLogout} />
@@ -163,6 +166,20 @@ export default function ProfilePage({ user, historyCount = 0, onPick, onSupport,
 }
 
 export const PROFILE_CSS = `
+.zv-row__clear{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;cursor:pointer;
+  border-radius:${radius.pill}px;font-size:13.5px;font-weight:700;white-space:nowrap;color:${colors.primaryHi};background:rgba(224,16,25,0.14)}
+.zv-row__clear:hover{background:rgba(224,16,25,0.26)}
+.zv-row__clear:focus-visible,html[data-tv] .zv-row__clear:focus{outline:3px solid #fff}
+.zv-cardx{position:relative;flex-shrink:0}
+/* שטח לחיצה של 44, עיגול נראה של 28 */
+.zv-cardx__rm{all:unset;box-sizing:border-box;position:absolute;top:0;left:0;width:44px;height:44px;cursor:pointer;z-index:2;
+  display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+.zv-cardx__rm i{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-style:normal;font-size:12px;font-weight:700;color:#fff;background:rgba(8,8,10,0.78);border:1px solid rgba(255,255,255,0.28)}
+.zv-cardx__rm:hover i,.zv-cardx__rm:active i{background:${colors.primary}}
+.zv-cardx__rm:focus-visible i{outline:3px solid #fff}
+/* בשלט ה-✕ היה עצירה מיותרת בין כל שני כרטיסים. שם יש "נקה הכול" */
+html[data-tv] .zv-cardx__rm{display:none}
 @keyframes zvPageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .zv-prow{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;
   padding:13px 18px;cursor:pointer;text-decoration:none;transition:background-color 120ms ease}

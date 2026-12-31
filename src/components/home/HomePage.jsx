@@ -74,6 +74,7 @@ export default function HomePage({
   user, onLogout, loginWithGoogle, searchTerm, setSearchTerm, selectedCategory, setSelectedCategory,
   allCategories, refreshHistory, onLogoClick, onOpenSearch,
   movies, allMovies, seriesMap, liveChannels, isDesktop, handleItemClick, handleContinueWatchingClick, history,
+  onRemoveHistory, onClearHistory,
   favIds, onHeroPlay, onSearch = false, onLeaveSearch, ready = true,
 }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -181,7 +182,7 @@ export default function HomePage({
   };
 
   const steady = useSteady({ handleItemClick, onHeroPlay: onHeroPlay || handleItemClick,
-                             handleContinueWatchingClick, setSelectedCategory });
+                             handleContinueWatchingClick, setSelectedCategory, onRemoveHistory, onClearHistory });
 
   // סגירת התפריט בלחיצה מחוץ לו
   useEffect(() => {
@@ -288,6 +289,7 @@ export default function HomePage({
         <ProfilePage
           user={user}
           historyCount={(history || []).length}
+          onClearHistory={onClearHistory}
           onPick={pickCategory}
           onSupport={() => setSupportOpen(true)}
           loginWithGoogle={loginWithGoogle}
@@ -376,6 +378,8 @@ export default function HomePage({
           isDesktop={isDesktop}
           handleItemClick={steady.handleItemClick}
           onContinueWatchingClick={steady.handleContinueWatchingClick}
+          onRemoveHistory={steady.onRemoveHistory}
+          onClearHistory={steady.onClearHistory}
           history={history}
           user={user}
           favIds={favIds}

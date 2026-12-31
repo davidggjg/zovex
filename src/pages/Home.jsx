@@ -12,6 +12,7 @@ import LiveTV from "@/components/LiveTV.jsx";
 import AdminLoginScreen from "@/components/home/AdminLoginScreen.jsx";
 import DonationModalView from "@/components/home/DonationModalView.jsx";
 import { useWatchHistory } from "@/components/home/useWatchHistory";
+import ConfirmDialog from "@/components/home/ConfirmDialog";
 import { useFavorites } from "@/components/home/useFavorites";
 import { useApiKeyEndpoint } from "@/components/home/useApiKeyEndpoint";
 import { useSlugRouting } from "@/components/home/useSlugRouting";
@@ -73,7 +74,19 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
   const { slug, episode } = useParams();
   const navigate = useNavigate();
 
-  const { history, saveProgress, loadProgress, saveHistory, refreshHistory } = useWatchHistory(user);
+  const { history, saveProgress, loadProgress, saveHistory, refreshHistory, removeHistory, clearHistory } = useWatchHistory(user);
+
+  // מחיקה מההיסטוריה: תמיד שואלים קודם, ואם השרת לא מחק אומרים את זה.
+  const [ask, setAsk] = useState(null);
+  const askDelete = (title, text, ok, run) => setAsk({ title, text, ok, onOk: async () => {
+    if (!(await run())) setAsk({ title: "המחיקה לא הצליחה", text: "הרשימה נשארה כמו שהייתה. נסו שוב בעוד רגע." });
+  } });
+  const askRemoveHistory = (item) => askDelete("הסרה מהרשימה",
+    `להסיר את "${item._label || item.title || "הפריט"}" מההיסטוריה ומ"המשך צפייה"? אפשר יהיה לצפות בו שוב מתי שרוצים.`,
+    "הסר", () => removeHistory(item.id));
+  const askClearHistory = () => askDelete("ניקוי היסטוריית הצפייה",
+    "כל ההיסטוריה ו\"המשך צפייה\" יימחקו, באתר וגם באפליקציה. אי אפשר לבטל את זה.",
+    "נקה הכול", clearHistory);
   const { favIds, isFavorite, toggleFavorite } = useFavorites(user);
 
   // ── API endpoint: /zovex/api?key=XXX ──
@@ -383,7 +396,10 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
         onHeroPlay={handleHeroPlay}
         handleContinueWatchingClick={handleContinueWatchingClick}
         history={history}
+        onRemoveHistory={askRemoveHistory}
+        onClearHistory={askClearHistory}
       />
+      {ask && <ConfirmDialog key={ask.title} {...ask} onClose={() => setAsk(null)} />}
     </>
   );
 

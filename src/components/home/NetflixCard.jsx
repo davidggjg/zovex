@@ -1,5 +1,6 @@
 import { colors, radius, depth, lift } from "@/theme/tokens";
 import React from "react";
+import ZvIcon from "./ZvIcons";
 
 // בונה את כתובת ה-URL האמיתית של הכרטיס — בדיוק אותו נוסחה כמו ב-handleItemClick
 // ב-Home.jsx, כדי שיהיה קישור <a href> אמיתי וניתן-לסריקה, לא רק onClick.
@@ -136,7 +137,7 @@ const ROW_PAGE_SIZE = 20;
 // הייתה פשוט מסתירה תוכן בלי דרך להגיע אליו.
 const ROW_MAX = 30;
 
-function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSeeAll }) {
+function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSeeAll, onRemove, onClear }) {
   const rowRef = React.useRef(null);
   // ערוץ חי אינו פוסטר. הלוגו שלו ריבועי או רוחבי, ומלבן 2:3 עם
   // objectFit: cover חתך אותו — זה מה שנראה כמו "מפוצל לחצי, לא רואים
@@ -185,6 +186,9 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
           <h2 className="zv-row__title" style={{ fontSize: isDesktop ? 22 : 20, fontWeight: 700, color: colors.text, margin: 0, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h2>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          {onClear && (
+            <button type="button" onClick={onClear} className="zv-row__clear"><ZvIcon name="trash" size={16} /> נקה הכול</button>
+          )}
           {onSeeAll && (
             <button onClick={onSeeAll} className="zv-row__all"
               style={{ background: "none", border: "none", color: colors.textSecondary, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, padding: "6px 6px", whiteSpace: "nowrap" }}>
@@ -202,9 +206,10 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
         {visibleItems.map((item) => {
           const isSer = !!item.episodes;
           const isLive = !!item.is_live;
-          return (
+          const key = isSer ? "s-" + item.name : item.id;
+          const card = (
             <NetflixCard
-              key={isSer ? "s-" + item.name : item.id}
+              key={key}
               item={item}
               isSer={isSer}
               isLive={isLive}
@@ -212,6 +217,15 @@ function NetflixRow({ title, items, isDesktop, handleItemClick, isLiveRow, onSee
               cardW={cardW}
               cardH={cardH}
             />
+          );
+          // כפתור ההסרה הוא אח של הקישור ולא בתוכו: כפתור בתוך ‎<a>‎ אינו תקין
+          if (!onRemove) return card;
+          return (
+            <div key={key} className="zv-cardx">
+              {card}
+              <button type="button" className="zv-cardx__rm" onClick={() => onRemove(item)}
+                      title="הסרה מהרשימה" aria-label={`הסרת ${item.series_name || item.title || "הפריט"} מהרשימה`}><i>✕</i></button>
+            </div>
           );
         })}
         {/* אריח הסיום. מי שהגיע לקצה השורה בחיצים לא רואה את הכותרת יותר,

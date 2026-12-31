@@ -73,7 +73,7 @@ function CardGrid({ title, items, isDesktop, handleItemClick }) {
   );
 }
 
-function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories, selectedCategory, setSelectedCategory, searchTerm, isDesktop, handleItemClick, onContinueWatchingClick, history, user, favIds }) {
+function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories, selectedCategory, setSelectedCategory, searchTerm, isDesktop, handleItemClick, onContinueWatchingClick, onRemoveHistory, onClearHistory, history, user, favIds }) {
   const q = searchTerm.toLowerCase();
 
   // בנה map: קטגוריה → פריטים
@@ -172,9 +172,9 @@ function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories
         {historyItems.length > 0 ? (
           <>
             {continueWatchingItems.length > 0 && (
-              <NetflixRow title="המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+              <NetflixRow title="המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} onRemove={onRemoveHistory} />
             )}
-            <NetflixRow title="היסטוריית צפייה" items={historyItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+            <NetflixRow title="היסטוריית צפייה" items={historyItems} isDesktop={isDesktop} handleItemClick={onContinueWatchingClick} isLiveRow={false} onRemove={onRemoveHistory} onClear={onClearHistory} />
           </>
         ) : (
           <div style={{ textAlign: "center", padding: "60px 20px", color: colors.textSecondary }}>
@@ -235,7 +235,7 @@ function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories
       {/* "המשך צפייה" בראש מסך הבית — מה שהתחלת באתר או באפליקציה, עם פס התקדמות */}
       {selectedCategory === "הכל" && !searchTerm && continueWatchingItems.length > 0 && (
         <NetflixRow title="המשך צפייה" items={continueWatchingItems} isDesktop={isDesktop}
-                    handleItemClick={onContinueWatchingClick} isLiveRow={false} />
+                    handleItemClick={onContinueWatchingClick} isLiveRow={false} onRemove={onRemoveHistory} />
       )}
       {hasLiveRow && <LiveBanner liveChannels={liveItems} onPlay={handleItemClick} isDesktop={isDesktop} />}
       {rowsToShow.map(row => (

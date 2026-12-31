@@ -32,5 +32,22 @@ export function useWatchHistory(user) {
   }, [user]);
   React.useEffect(() => { refreshHistory(); }, [refreshHistory]);
 
-  return { history, saveProgress, loadProgress, saveHistory, refreshHistory };
+  // מחיקה. יורד מהמסך מיד, ואם השרת לא אישר — הרשימה חוזרת, במקום להיראות
+  // כאילו נמחק ולחזור ברענון הבא. מחזיר אם באמת נמחק.
+  const drop = React.useCallback(async (keep, path) => {
+    let prev;
+    setHistory(cur => { prev = cur; return cur.filter(keep); });
+    const res = await apiCall(path, "DELETE", null, user.id);
+    if (!res && prev) setHistory(prev);
+    return !!res;
+  }, [user]);
+  const removeHistory = React.useCallback(async (mediaId) => {
+    const id = String(mediaId), enc = encodeURIComponent(id);
+    const ok = await drop(h => String(h.media_id) !== id, `/api/history/${enc}`);
+    if (ok) await apiCall(`/api/progress/${enc}`, "DELETE", null, user.id);   // וגם המיקום שבו עצרו
+    return ok;
+  }, [drop, user]);
+  const clearHistory = React.useCallback(() => drop(() => false, "/api/history"), [drop]);
+
+  return { history, saveProgress, loadProgress, saveHistory, refreshHistory, removeHistory, clearHistory };
 }
