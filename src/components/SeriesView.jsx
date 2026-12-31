@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useDescription } from "./home/useDescription";
-import { ArrowRight, ChevronDown, Play } from "lucide-react";
+import { ArrowRight, ChevronDown, Heart, Play } from "lucide-react";
 import { SPIN } from "./home/helpers";
 import DubToggle from "./home/DubToggle.jsx";
 import { colors, btnGhost, roundBtn, metal, chip } from "@/theme/tokens";
@@ -8,7 +8,7 @@ import { colors, btnGhost, roundBtn, metal, chip } from "@/theme/tokens";
 // תצוגת עונות ופרקים של סדרה.
 // ‎pair‎ קיים רק כשלסדרה יש גם גרסה מדובבת: ‎{ sub, dub }‎ הם שמות הסדרות,
 // ו-‎seriesName‎ הוא זו שנבחרה. הכותרת והתמונה נשארות של המקור.
-export default function SeriesView({ seriesName, seriesMap, pair, onSelectVersion, onEpisodePlay, onClose }) {
+export default function SeriesView({ seriesName, seriesMap, pair, onSelectVersion, onEpisodePlay, onClose, isFavorite, onToggleFavorite }) {
   const [openSeasons, setOpenSeasons] = useState({});
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [showSeasonMenu, setShowSeasonMenu] = useState(false);
@@ -54,10 +54,21 @@ export default function SeriesView({ seriesName, seriesMap, pair, onSelectVersio
           <DubToggle dubbed={dubbed} style={{ marginBottom: 14 }}
             onChange={d => { setShowSeasonMenu(false); onSelectVersion(d ? pair.dub : pair.sub); }} />
         )}
-        <div style={{ position: "relative", marginBottom: 18 }}>
+        <div style={{ position: "relative", marginBottom: 18, display: "flex", alignItems: "center", gap: 10 }}>
           <button onClick={() => setShowSeasonMenu(s => !s)} style={{ ...btnGhost, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "13px 22px", fontSize: 16, fontWeight: 800, minWidth: 160 }}>
             <span>עונה {activeSeason}</span><ChevronDown size={18} color="#fff" />
           </button>
+          {onToggleFavorite && (
+            <button type="button" onClick={onToggleFavorite} aria-pressed={isFavorite}
+              title={isFavorite ? "הסר מהמועדפים" : "הוסף למועדפים"} aria-label={isFavorite ? "הסר מהמועדפים" : "הוסף למועדפים"}
+              style={{ ...btnGhost, width: 52, height: 52, padding: 0, borderRadius: "50%", flexShrink: 0,
+                       border: `1px solid ${isFavorite ? "rgba(224,16,25,0.7)" : colors.glassBorder}`,
+                       background: isFavorite ? "rgba(224,16,25,0.2)" : "rgba(26,27,32,0.9)",
+                       color: isFavorite ? colors.primaryHi : colors.text,
+                       display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Heart size={21} fill={isFavorite ? colors.primaryHi : "none"} />
+            </button>
+          )}
           {showSeasonMenu && (
             <div style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, background: colors.surfaceElevated, borderRadius: 26, padding: 8, boxShadow: "0 24px 50px -10px #000", zIndex: 50, minWidth: 180, maxHeight: 320, overflowY: "auto", border: `1px solid ${colors.glassBorder}` }}>
               {seasonNums.map(s => (

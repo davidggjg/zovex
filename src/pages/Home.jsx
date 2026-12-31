@@ -13,7 +13,7 @@ import AdminLoginScreen from "@/components/home/AdminLoginScreen.jsx";
 import DonationModalView from "@/components/home/DonationModalView.jsx";
 import { useWatchHistory } from "@/components/home/useWatchHistory";
 import ConfirmDialog from "@/components/home/ConfirmDialog";
-import { useFavorites } from "@/components/home/useFavorites";
+import { useFavorites, seriesFavId } from "@/components/home/useFavorites";
 import { useApiKeyEndpoint } from "@/components/home/useApiKeyEndpoint";
 import { useSlugRouting } from "@/components/home/useSlugRouting";
 import { usePlayback } from "@/components/home/usePlayback";
@@ -555,11 +555,19 @@ function HomeMain({ user, onLogout, isGuest, loginWithGoogle }) {
   ) : null;
 
   // ── Series page ──
+  // הלב הוא של המקור. מי ששמר את הסדרה המדובבת: הלב מלא, ולחיצה מסירה אותה
+  const seriesPair = selectedSeries && pairOf.get("s:" + selectedSeries);
+  const mainSeries = seriesPair ? seriesPair.sub : selectedSeries;
+  const favSeries = seriesPair && isFavorite(seriesFavId(seriesPair.dub)) && !isFavorite(seriesFavId(mainSeries))
+    ? seriesPair.dub : mainSeries;
   if (selectedSeries) return (
     <>{resumeModal}<SeriesView
       seriesName={selectedSeries}
       seriesMap={seriesMap}
-      pair={pairOf.get("s:" + selectedSeries)}
+      pair={seriesPair}
+      isFavorite={isFavorite(seriesFavId(favSeries))}
+      onToggleFavorite={user?.id ? () => toggleFavorite({ id: seriesFavId(favSeries), title: favSeries,
+        thumbnail_url: seriesMap[favSeries]?.thumbnail_url }) : null}
       onSelectVersion={selectSeriesVersion}
       onEpisodePlay={playItem}
       // BASE_URL ולא "/zovex/" קשיח: הבסיס הוא /zovex/ ב-GitHub Pages

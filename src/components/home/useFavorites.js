@@ -6,6 +6,11 @@ import { apiCall } from "./helpers";
 // עוברים בין המחשב, הטלפון והאפליקציה. אותה נקודת קצה בדיוק שהאפליקציה
 // משתמשת בה (/api/favorites עם x-user-id), כדי שהלב יהיה אותו לב בשני
 // המקומות.
+//
+// סדרה אינה פריט בקטלוג אלא אוסף פרקים, ולכן יש לה מזהה משלה. זה בדיוק
+// המזהה שהאפליקציה שומרת (buildSeriesMap), כך שסדרה שסומנה שם מופיעה גם כאן.
+export const seriesFavId = name => "series_" + name;
+
 export function useFavorites(user) {
   // Set ולא מערך: הלב נבדק בכל ציור של כל כרטיס, וזו בדיקה בזמן קבוע.
   const [favIds, setFavIds] = React.useState(() => new Set());

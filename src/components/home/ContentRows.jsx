@@ -5,6 +5,7 @@ import { NetflixRow, buildCardHref, useCardSize } from "./NetflixCard";
 import LiveBanner from "../LiveBanner";
 import { NetflixCard } from "./NetflixCard";
 import { groupLiveByGenre } from "./liveGenres";
+import { seriesFavId } from "./useFavorites";
 
 // ── רשת פריטים ─────────────────────────────────────────────────────────
 // קטגוריה ספציפית הוצגה עד עכשיו כשורה אופקית אחת, ו-NetflixRow טוען רק
@@ -148,7 +149,15 @@ function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories
   // "מועדפים" הוא טאב וירטואלי כמו "היסטוריה" — הבדיקה חייבת להיות לפני
   // ה-early-return של "לא נמצאו תוצאות", אחרת rowsToShow הריק היה תופס.
   if (selectedCategory === "מועדפים") {
-    const favItems = (movies || []).filter(m => favIds && (favIds.has(String(m.id)) || (m._dubId && favIds.has(String(m._dubId)))));
+    const favItems = [], seen = new Set();
+    if (favIds && favIds.size) for (const m of movies || []) {
+      const s = m.series_name;
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        if (seriesMap[s] && (favIds.has(seriesFavId(s)) || (m._dub && favIds.has(seriesFavId(m._dub))))) favItems.push(seriesMap[s]);
+      }
+      if (favIds.has(String(m.id)) || (m._dubId && favIds.has(String(m._dubId)))) favItems.push(m);
+    }
     return (
       <div style={{ paddingTop: 8 }}>
         {favItems.length > 0 ? (
@@ -158,7 +167,7 @@ function NetflixRows({ movies, allMovies, seriesMap, liveChannels, allCategories
           <div style={{ textAlign: "center", padding: "60px 20px", color: colors.textSecondary }}>
             <p style={{ fontSize: 18 }}>אין עדיין מועדפים</p>
             <p style={{ fontSize: 13, marginTop: 8 }}>
-              פתחו סרט ולחצו על הלב — הוא יופיע כאן, וגם באפליקציה
+              פתחו סרט או סדרה ולחצו על הלב, והם יופיעו כאן
             </p>
           </div>
         )}
