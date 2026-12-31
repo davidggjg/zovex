@@ -11,7 +11,7 @@ A=$(getent ahostsv4 zovex.duckdns.org | awk 'NR==1{print $1}')
 if [ -n "$A" ] && ip -4 -o addr 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | grep -qxF "$A"; then ok "זה שרת ההזרמה"; HERE=1; else bad "זה לא שרת ההזרמה (הדומיין מצביע לשרת אחר)"; fi
 inf "השירות: $(systemctl is-active $SVC 2>/dev/null) · עלה: $(systemctl show $SVC -p ActiveEnterTimestamp --value 2>/dev/null)"
 inf "תיקיית העבודה: $(systemctl show $SVC -p WorkingDirectory --value 2>/dev/null)"
-if [ -s $D/main.py ]; then ok "main.py קיים ($(stat -c '%s בייט, %y' $D/main.py | cut -c1-36))"; elif [ -z "$HERE" ] && [ ! -d $D ]; then inf "המערכת לא מותקנת בשרת הזה, אז טבעי שאין בו main.py"; else
+if [ -s $D/main.py ]; then ok "main.py קיים ($(stat -c '%s בייט, %y' $D/main.py | cut -c1-36))"; elif [ -z "$HERE" ]; then inf "זה לא שרת ההזרמה, אז טבעי שאין בו main.py"; else
   bad "main.py חסר. לא להפעיל מחדש את השרת! עותקים שנמצאו:"
   timeout 20 find /opt /root /home /var/backups /tmp -xdev -maxdepth 6 -name 'main.py*' -size +300k 2>/dev/null | xargs -r ls -lat 2>/dev/null | awk '{print "     ",$5,$6,$7,$8,$9}' | head -6
 fi
