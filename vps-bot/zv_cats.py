@@ -40,10 +40,8 @@ def features(d, kind):
 
 
 def from_land(f, cc, lang):
-    """הארץ שלו: השפה המקורית, או ארץ המקור. הפקה משותפת באנגלית אינה מספיקה."""
-    if lang and f["lang"] == lang:
-        return True
-    return cc in f["origin"] and (f["lang"] != "en" or cc in ("US", "GB")) and (not lang or len(f["origin"]) == 1 or f["origin"][0] == cc)
+    """הארץ שלו: השפה המקורית, או ארץ המקור הראשונה. ארץ שרק השתתפה בהפקה אינה מספיקה."""
+    return bool(lang and f["lang"] == lang) or f["origin"][:1] == [cc]
 
 
 def is_anime(f):
