@@ -15,8 +15,9 @@ P=$(systemctl show -p MainPID --value $SVC 2>/dev/null); P=${P:-0}
     echo "התהליך: $(top -b -n2 -d1 -p "$P" | tail -1 | awk '{print "מעבד "$9"%, זיכרון "$6", מצב "$8}') · קבצים פתוחים: $(ls /proc/$P/fd 2>/dev/null | wc -l) מתוך $(awk '/open files/{print $4}' /proc/$P/limits)"
     echo "חיבורים בתור: $(ss -ltnH 'sport = :8000' | awk '{print $2" מתוך "$3}') · מחוברים: $(ss -tnH state established 'sport = :8000' | wc -l)"
     echo "━━ איפה הקוד עומד"
-    timeout 25 python3 -m pip install -q --target "$T/p" py-spy >/dev/null 2>&1 || timeout 25 /opt/zovex-bot/venv/bin/python -m pip install -q --target "$T/p" py-spy >/dev/null 2>&1
-    if [ -x "$T/p/bin/py-spy" ]; then for _ in 1 2; do timeout 10 "$T/p/bin/py-spy" dump --pid "$P" 2>&1 | awk '/MainThread/{f=1;print;next} /^Thread/{f=0} f' | head -14; echo "-"; sleep 2; done
+    S=~/zv-tools/py-spy
+    if [ ! -x $S ]; then timeout 25 python3 -m pip install -q --target "$T/p" py-spy >/dev/null 2>&1; S=$T/p/bin/py-spy; fi
+    if [ -x "$S" ]; then for _ in 1 2; do timeout 10 "$S" dump --pid "$P" 2>&1 | awk -v p="$P" '/^Thread/{f=($2==p || /MainThread/)} f' | head -14; echo "-"; sleep 2; done
     else echo "לא הצלחתי לבדוק"; fi
   fi
   echo "━━ היומן האחרון"; journalctl -u $SVC -n 400 --no-pager -o short-iso 2>/dev/null | grep -vE '"(GET|POST|HEAD|OPTIONS) ' | tail -18 | cut -c12-220
