@@ -2,6 +2,7 @@
 # ZOVEX · ייבוא ממאגר, בתהליך נפרד מהאתר. אין כאן שום שינוי ב-main.py ואין הפעלה מחדש.
 #   zvimport          בוחרים מאגר, רואים מה יש, בוחרים כמה להביא, מאשרים. ההעתקה רצה ברקע
 #   zvimport --status מה המצב   --stop עוצר (אפשר להמשיך אחר כך)   --undo מוריד מהאתר את הייבוא האחרון
+# מהפאנל: zv_import_api.py כותב request.json ומפעיל כאן --scan / --go / --run / --undo-now, והמצב חוזר ב-status.json.
 #
 # איך זה בטוח לאתר: סריקה, זיהוי והעתקה כאן, בעדיפות נמוכה. השרת מקבל רק בקשת שמירה אחת לכל עד 200 קבצים,
 # ורק כשהוא עונה מהר. עולה לאתר רק זיהוי ודאי: שם זהה ב-TMDB, וגם שנה, אורך או מבנה העונות שמתאימים.
@@ -25,7 +26,9 @@ IMG = "https://image.tmdb.org/t/p/"
 LIVE = "שידורים חיים"
 text = lambda v: str(v or "").strip()
 num = lambda v: int(v) if re.fullmatch(r"\d+", text(v)) else None
-say = lambda *a: print(*a, flush=True)
+def say(*a):
+    print(*a, flush=True)
+    if a: status(msg=" ".join(map(str, a)).strip())
 
 
 # ── קבצים של הכלי ──
@@ -93,11 +96,12 @@ class Tg:
 
     async def history(self, ch, below=0):
         """מהחדש לישן. ניתוק באמצע: ממשיכים מאותה הודעה."""
-        fails = 0
+        fails = n = 0
         while True:
             try:
                 async for m in self.c.get_chat_history(ch, offset_id=below):
-                    below, fails = m.id, 0
+                    below, fails, n = m.id, 0, n + 1
+                    if HALT and n > 300: raise Gone         # עצירה באמצע סריקה ארוכה, לא באמצע בדיקה קצרה
                     yield m
                 return
             except Exception as e:
@@ -497,7 +501,7 @@ async def run():
     job = load("run.json", None)
     if not job or job.get("over"): say("אין ייבוא לביצוע"); return
     RUNNING = True; chans = our_channels(); flat = [(n, f) for n, i in enumerate(job["items"]) for f in i["files"]]
-    ST.clear(); ST.update(total=len(flat), copied=0, saved=len(job["saved"]), gone=0, started=time.time(), state="עובד", title=job["title"], wait="")
+    ST.clear(); ST.update(phase="run", msg="", undo=len(job["ids"]), total=len(flat), copied=0, saved=len(job["saved"]), gone=0, started=time.time(), state="עובד", title=job["title"], wait="")
     status(); await calm()
     if HALT: status(state="נעצר"); return
     tg, chat, can = await connect(job["src"], chans)
@@ -528,7 +532,7 @@ async def run():
                 save("run.json", job); await calm() if not HALT else None
                 if not await put(rows): F.die("לא הצלחתי לשמור באתר. מה שהועתק נשמר, ואפשר להמשיך אחר כך")
                 saved.update(p[1]["uid"] for p in part); job["saved"] = sorted(saved); job["ids"] += [r["id"] for r in rows]; save("run.json", job)
-                last = time.time(); status(saved=len(saved), wait="")
+                last = time.time(); status(saved=len(saved), undo=len(job["ids"]), wait="")
         status(copied=len(ready) + len(saved), gone=len(job["gone"])); to, tries = await dest() if todo else 0, 0
         while todo and not HALT:
             await flush(); await calm()
@@ -570,32 +574,33 @@ def start():
     if r.returncode: F.die("לא הצלחתי להפעיל ברקע: " + r.stderr.strip()[:200])
     say("\n🟢 רץ ברקע. אפשר לסגור את הטרמינל.\nמה המצב: zvimport --status\nלעצור: zvimport --stop\nלהוריד מהאתר: zvimport --undo")
 
-def active(): return subprocess.run(["systemctl", "is-active", "-q", UNIT]).returncode == 0
+def active(): return subprocess.run(["systemctl", "show", "-p", "ActiveState", "--value", UNIT], capture_output=True, text=True).stdout.strip() in ("active", "activating", "deactivating", "reloading")
 
 def main_run():
     global RUNNING
     signal.signal(signal.SIGINT, lambda *a: HALT.append(1)); signal.signal(signal.SIGTERM, lambda *a: HALT.append(1))
     try: asyncio.run(run())
-    except SystemExit as e: RUNNING = True; status(state="נעצר", wait=text(e.code)); say(e.code); sys.exit(0 if E("ZV_FG") is None else 1)
-    except Exception as e: RUNNING = True; status(state="נעצר", wait=f"{type(e).__name__}: {e}"[:200]); raise
+    except Gone: RUNNING = True; status(state="נעצר", wait="")
+    except SystemExit as e: RUNNING = True; status(state="נעצר", wait=text(e.code)); say(e.code)
+    except Exception as e: RUNNING = True; status(state="נעצר", wait=f"תקלה: {type(e).__name__}: {e}"[:200]); raise
 
 def show():
     s, on = load("status.json", None), active()
-    if not s: say("עוד לא היה ייבוא"); return
+    if not s or s.get("phase") != "run": say((s or {}).get("msg") or "עוד לא היה ייבוא"); return
     st = "🟢 עובד" if on else "✅ נגמר" if s["state"] == "נגמר" else "⏸ נעצר באמצע. להמשיך: zvimport"
     say(f"{st}\nמאגר: {s['title']}\nהועתקו: {s['copied']} מתוך {s['total']} · עלו לאתר: {s['saved']}" + (f" · כבר לא במאגר: {s['gone']}" if s["gone"] else ""))
     if s["wait"]: say("⏳ " + s["wait"])
     if on and s["copied"] < s["total"]: say(f"נשארו לפחות {max(1, round((s['total'] - s['copied'] - s['gone']) / PER_MIN))} דק׳")
 
-def undo():
+def undo(sure=False):
     job = load("run.json", None)
-    if active(): F.die("הייבוא רץ עכשיו. קודם --stop")
+    if not sure and active(): F.die("הייבוא רץ עכשיו. קודם --stop")
     if not job or not job["ids"]: F.die("אין מה להוריד")
     have = {text(e.get("id")) for e in F.catalog()}; ids = [i for i in job["ids"] if i in have]
-    if not F.ask(f"להוריד מהאתר {len(ids)} פריטים מהייבוא האחרון ({job['title']})? הקבצים נשארים בערוץ שלנו"): say("לא שיניתי כלום"); return
+    if not sure and not F.ask(f"להוריד מהאתר {len(ids)} פריטים מהייבוא האחרון ({job['title']})? הקבצים נשארים בערוץ שלנו"): say("לא שיניתי כלום"); return
     if ids: post(delete_ids=ids)
     save("undone.json", sorted({*load("undone.json", []), *job["saved"]})); job.update(ids=[], saved=[], over=time.time(), undone=True); save("run.json", job)
-    say(f"✅ ירדו {len(ids)} פריטים")
+    status(phase="undo", state="נגמר", undo=0, left=0); say(f"✅ ירדו {len(ids)} פריטים")
 
 
 # ── תפריט ──
@@ -628,6 +633,70 @@ async def gather_src(src):
         say("סורק את המאגר… (בפעם הראשונה כמה דקות, אחר כך רק מה שחדש)"); return chat, known, await scan(tg, chat)
     finally: await tg.close()
 
+def freed(site):
+    """הועתקו לערוץ שלנו אבל לא באתר: ייבוא שבוטל, או שנקטע לפני השמירה. מותר להביא אותם, בלי להעתיק שוב."""
+    job = load("run.json", None) or {"items": [], "saved": [], "gone": []}
+    left = set() if job.get("over") else {f["uid"] for i in job["items"] for f in i["files"]} - set(job["saved"]) - set(job["gone"])
+    return (set(load("undone.json", [])) | left) - site.fuids
+
+def site_now():
+    try: pend = json.load(open(F.data_dir() + "/new_uploads.json", encoding="utf-8"))
+    except (OSError, ValueError): pend = []
+    return Site(F.catalog(), pend)
+
+def prepare(src, kinds):
+    """סורק ומזהה. שומר plan.json (מה שיועתק) ו-plan_ui.json (מה שהפאנל מציג), ומחזיר את התוכנית."""
+    tmdb_key(); chat, known, rows = asyncio.run(gather_src(src)); src = src if isinstance(src, str) and not src.startswith("http") else chat.id
+    save("sources.json", [{"src": src, "title": chat.title}] + [b for b in load("sources.json", []) if b["src"] != src][:14])
+    site = site_now(); known = (known | site.fuids) - freed(site)
+    lost = set(load("gone.json", {}).get(str(chat.id), [])); rows = [r for r in rows if r[0] not in lost]
+    units, skip = group(rows, known, kinds)
+    say(f"{len(rows)} סרטונים במאגר. מזהה {len(units)} שמות מול TMDB…"); CACHE.update(load("tmdb.json", {}))
+    try: items, unsure, have = plan(units, site)
+    finally: save("tmdb.json", {k: v for k, v in CACHE.items() if time.time() - v[0] < 7 * 86400})
+    for i in items:
+        old = [text(e.get("category")) for e in site.series.get(i["site"] or "", [])]
+        i["cat"] = Counter(old).most_common(1)[0][0] if old else (site.cats.fit(i["d"]["f"]) or ["סדרות" if i["d"]["kind"] == "tv" else "סרטים"])[0]
+        i["id"], i["name"] = f"{i['d']['kind']}-{i['d']['id']}", i["site"] or i["d"]["he"] or i["d"]["en"] or i["d"]["any"]
+    P = {"src": src, "title": chat.title, "at": time.time(), "all": len(rows), "have": skip.pop("כבר אצלנו", 0) + have, "skip": dict(skip), "items": items,
+         "unsure": sorted([list(u) for u in unsure], key=lambda x: -x[2])}
+    save("plan.json", P)
+    save("plan_ui.json", {**P, "unsure": P["unsure"][:500], "unsure_n": sum(u[2] for u in unsure), "src": "", "items": [[i["id"], i["name"], i["d"]["y"], len(i["files"]), i["cat"], bool(i["site"]), i["d"]["poster"]] for i in items]})
+    return P
+
+def commit(P, chosen):
+    """מה שנבחר הופך לעבודה. מה שעלה לאתר מאז הבדיקה יורד ממנה."""
+    site, out = site_now(), []
+    for i in chosen:
+        if i["d"]["kind"] == "movie":
+            if site.have_movie(i["d"]): continue
+            fs = i["files"]
+        else:
+            n, eps = site.have_series(i["d"]); i["site"] = n; fs = [f for f in i["files"] if (f["s"], f["e"]) not in eps]
+        fs = [f for f in fs if f["uid"] not in site.fuids]
+        if fs: out.append({"d": i["d"], "site": i["site"], "files": fs})
+    save("undone.json", sorted(freed(site)))
+    save("run.json", {"src": P["src"], "title": P["title"], "items": out, "saved": [], "gone": [], "ids": [], "at": time.time()})
+    return sum(len(i["files"]) for i in out)
+
+def scan_now():
+    """הבדיקה של הפאנל. אין מה לקלקל באמצע: הכול נשמר בקבצים שלמים, ולכן עצירה היא מיידית."""
+    global RUNNING
+    RUNNING = True; q = load("request.json", {}); ST.update(phase="scan", state="עובד", wait="", msg="מתחבר לטלגרם…", undo=load("status.json", {}).get("undo", 0)); status()
+    for s in (signal.SIGINT, signal.SIGTERM): signal.signal(s, lambda *a: (status(state="נעצר", msg="הבדיקה נעצרה. בפעם הבאה היא תמשיך מאותו מקום"), os._exit(0)))
+    src = parse_src(q.get("source"))
+    if not src: F.die("לא הבנתי את שם המאגר")
+    P = prepare(src, q.get("kinds") if q.get("kinds") in ("movie", "tv") else "all")
+    status(state="מוכן", msg=f"נמצאו {len(P['items'])} סרטים וסדרות חדשים")
+
+def go_now():
+    q, P = load("request.json", {}), load("plan.json", None)
+    if not P: F.die("צריך קודם לבדוק מה יש במאגר")
+    off = set(q.get("off") or []); chosen, _ = choose([i for i in P["items"] if i["id"] not in off], int(q.get("limit") or 0))
+    if not commit(P, chosen): F.die("אין מה להביא: הכול כבר באתר")
+    for f in ("plan.json", "plan_ui.json"): os.remove(os.path.join(home(), f))
+    main_run()
+
 def main(argv):
     if active(): say("הייבוא כבר רץ:"); return show()
     F.setting("PANEL_PASSWORD") or F.die("לא מצאתי את סיסמת הפאנל בהגדרות השרת")
@@ -635,37 +704,23 @@ def main(argv):
     if job and not job.get("over"):
         left = sum(len(i["files"]) for i in job["items"]) - len(job["saved"]) - len(job["gone"])
         if prompt(f"יש ייבוא שלא נגמר מ«{job['title']}», נשארו {left} קבצים. [Enter = להמשיך אותו / n = להתחיל חדש] ").lower() != "n": return start()
-        job["over"] = time.time(); save("run.json", job)
     book = load("sources.json", []); a = argv[0] if argv else ""
     if not a:
         for n, b in enumerate(book, 1): say(f"  {n}. {b['title']}")
         a = prompt("מאיזה מאגר? (@שם, קישור, או -100…" + (", או מספר מהרשימה" if book else "") + "): ")
     src = book[int(a) - 1]["src"] if a.isdigit() and 1 <= int(a) <= len(book) else parse_src(a)
     if not src: F.die("לא הבנתי את שם המאגר")
-    k = prompt("מה להביא? 1 = הכול · 2 = רק סרטים · 3 = רק סדרות [Enter = הכול] "); kinds = {"2": "movie", "3": "tv"}.get(k, "all")
-    tmdb_key(); chat, known, rows = asyncio.run(gather_src(src)); src = src if isinstance(src, str) and not src.startswith("http") else chat.id
-    save("sources.json", [{"src": src, "title": chat.title}] + [b for b in book if b["src"] != src][:14])
-    try: pend = json.load(open(F.data_dir() + "/new_uploads.json", encoding="utf-8"))
-    except (OSError, ValueError): pend = []
-    site = Site(F.catalog(), pend); known = (known | site.fuids) - (set(load("undone.json", [])) - site.fuids)
-    lost = set(load("gone.json", {}).get(str(chat.id), [])); rows = [r for r in rows if r[0] not in lost]
-    units, skip = group(rows, known, kinds)
-    say(f"{len(rows)} סרטונים במאגר. מזהה {len(units)} שמות מול TMDB…"); CACHE.update(load("tmdb.json", {}))
-    try: items, unsure, have = plan(units, site)
-    finally: save("tmdb.json", {k: v for k, v in CACHE.items() if time.time() - v[0] < 7 * 86400})
-    rep = os.path.join(home(), "report.txt")
+    k = prompt("מה להביא? 1 = הכול · 2 = רק סרטים · 3 = רק סדרות [Enter = הכול] "); P = prepare(src, {"2": "movie", "3": "tv"}.get(k, "all"))
+    items, unsure, rep = P["items"], P["unsure"], os.path.join(home(), "report.txt")
     def report(chosen):
         with open(os.open(rep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as h:
-            ids = {id(i) for i in chosen}
-            for head, v in (("יעלו לאתר", [i for i in items if id(i) in ids]), ("זוהו, ולא בייבוא הזה", [i for i in items if id(i) not in ids])):
-                h.write(f"── {head} ({len(v)}) ──\n" + "".join(f"{i['d']['he'] or i['d']['en'] or i['d']['any']} ({i['d']['y'] or '?'})" + (f" · {len(i['files'])} פרקים" if i["d"]["kind"] == "tv" else "") + f" → {cat(i)}" + (" · משלים סדרה קיימת" if i["site"] else "") + "\n" for i in v) + "\n")
-            h.write(f"── לא ודאי, לא מועתק ({len(unsure)}) ──\n" + "".join(f"{n} ({y or '?'}) · {c} קבצים · {w}\n" for n, y, c, w in sorted(unsure, key=lambda x: -x[2])))
-    def cat(i):
-        old = [text(e.get("category")) for e in site.series.get(i["site"] or "", [])]
-        return Counter(old).most_common(1)[0][0] if old else (site.cats.fit(i["d"]["f"]) or ["סדרות" if i["d"]["kind"] == "tv" else "סרטים"])[0]
+            ids = {i["id"] for i in chosen}
+            for head, v in (("יעלו לאתר", [i for i in items if i["id"] in ids]), ("זוהו, ולא בייבוא הזה", [i for i in items if i["id"] not in ids])):
+                h.write(f"── {head} ({len(v)}) ──\n" + "".join(f"{i['name']} ({i['d']['y'] or '?'})" + (f" · {len(i['files'])} פרקים" if i["d"]["kind"] == "tv" else "") + f" → {i['cat']}" + (" · משלים סדרה קיימת" if i["site"] else "") + "\n" for i in v) + "\n")
+            h.write(f"── לא ודאי, לא מועתק ({len(unsure)}) ──\n" + "".join(f"{n} ({y or '?'}) · {c} קבצים · {w}\n" for n, y, c, w in unsure))
     total = sum(len(i["files"]) for i in items); mv = [i for i in items if i["d"]["kind"] == "movie"]; tv = [i for i in items if i["d"]["kind"] == "tv"]
     say(f"\n🎬 סרטים חדשים: {len(mv)}\n📺 סדרות: {len(tv)} ({sum(len(i['files']) for i in tv)} פרקים, {sum(bool(i['site']) for i in tv)} מהן משלימות סדרה שכבר באתר)")
-    say(f"כבר יש לנו: {skip.pop('כבר אצלנו', 0) + have} · לא ודאי, לא אגע: {sum(u[2] for u in unsure)}" + "".join(f" · {k}: {v}" for k, v in skip.items()))
+    say(f"כבר יש לנו: {P['have']} · לא ודאי, לא אגע: {sum(u[2] for u in unsure)}" + "".join(f" · {k}: {v}" for k, v in P["skip"].items()))
     report(items)
     if not items: say(f"אין מה להביא. הדוח: less {rep}"); return
     while True:
@@ -673,20 +728,32 @@ def main(argv):
         if a and not (a.isdigit() and int(a)): say("צריך מספר"); continue
         chosen, left = choose(items, int(a) if a else 0); report(chosen); n = sum(len(i["files"]) for i in chosen)
         say(f"\nיעלו {n} קבצים: {sum(i['d']['kind'] == 'movie' for i in chosen)} סרטים ו-{sum(i['d']['kind'] == 'tv' for i in chosen)} סדרות" + (f" · {left} יישארו לפעם הבאה" if left else ""))
-        for c, k in Counter(cat(i) for i in chosen).most_common(): say(f"  {k} → {c}")
-        say("לדוגמה: " + " · ".join(f"{i['d']['he'] or i['d']['en'] or i['d']['any']} ({i['d']['y']})" for i in chosen[:8]))
+        for c, k in Counter(i["cat"] for i in chosen).most_common(): say(f"  {k} → {c}")
+        say("לדוגמה: " + " · ".join(f"{i['name']} ({i['d']['y']})" for i in chosen[:8]))
         say(f"הרשימה המלאה: less {rep}\nזמן: בערך {max(1, round(n / PER_MIN))} דק׳, אם טלגרם לא יבקש להמתין. האתר ממשיך לעבוד")
         a = prompt("להתחיל? [y = כן / m = לבחור מספר אחר / Enter = לא] ").lower()
         if a == "m": continue
         if a not in ("y", "כן"): say("לא שיניתי כלום"); return
         break
-    save("run.json", {"src": src, "title": chat.title, "items": [{k: i[k] for k in ("d", "site", "files")} for i in chosen], "saved": [], "gone": [], "ids": [], "at": time.time()})
-    start()
+    if commit(P, chosen): start()
+    else: say("אין מה להביא: הכול כבר באתר")
+
+def service(fn):
+    """מריץ פעולה של הפאנל. כל עצירה נכתבת למצב, כדי שהפאנל יראה למה."""
+    global RUNNING
+    RUNNING = True; ST.update({**load("status.json", {}), "state": "עובד", "wait": "", "msg": ""}); status()
+    try: fn()
+    except SystemExit as e:
+        if text(e.code) not in ("", "0"): status(state="נעצר", msg=text(e.code)); say(e.code)
+    except Exception as e: status(state="נעצר", msg=f"תקלה: {type(e).__name__}: {e}"[:200]); raise
 
 if __name__ == "__main__":
     a = sys.argv[1:]
     try:
         if "--run" in a: main_run()
+        elif "--scan" in a: service(scan_now)
+        elif "--go" in a: service(go_now)
+        elif "--undo-now" in a: service(lambda: undo(True))
         elif "--status" in a: show()
         elif "--stop" in a: say("⏹ עוצר אחרי שמירת מה שהועתק…") or subprocess.run(["systemctl", "stop", UNIT]); show()
         elif "--undo" in a: undo()

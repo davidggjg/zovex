@@ -1,0 +1,99 @@
+
+    <style>
+      .im-src{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:4px}.im-src button{white-space:nowrap;flex:none}
+      .im-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}.im-seg button{background:#f0f0f5;color:#6e6e73}.im-seg button.on{background:#0071e3;color:#fff}
+      .im-n{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;margin:10px 0}.im-n b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.im-n span{font-size:12px;color:#6e6e73}
+      .im-list{max-height:46vh;overflow-y:auto;border:1px solid #e3e3e8;border-radius:12px;margin:8px 0}
+      .im-row{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #eee;margin:0;cursor:pointer;color:inherit;font-weight:400}
+      .im-row input{width:20px;height:20px;flex:none;margin:0;accent-color:#0071e3}.im-row img,.im-row i{width:34px;height:50px;object-fit:cover;border-radius:6px;background:#e8e8ea;flex:none}
+      .im-row div{flex:1;min-width:0}.im-row b{display:block;font-size:14px;overflow-wrap:anywhere}.im-row small{color:#6e6e73;font-size:12px}.im-row.no b,.im-row.no small{opacity:.45}.im-row.in{background:#f2f8ff}
+      .im-bar{height:10px;border-radius:5px;background:#e8e8ed;overflow:hidden;margin:10px 0}.im-bar i{display:block;height:100%;background:#34c759;transition:width .4s}
+      #im_state:empty{display:none}
+      .im-sum{background:#f2f8ff;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.6}
+    </style>
+    <div class="card"><div class="toprow"><h2>ייבוא ממאגר טלגרם</h2><span id="im_state" class="pill"></span></div>
+      <div id="im_box" class="muted">טוען…</div><div id="im_err" class="err" role="alert"></div></div>
+<!--JS-->
+<script>/* [import2] הייבוא הנפרד */
+(()=>{
+const el=i=>document.getElementById(i), E=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"), N=n=>Number(n||0).toLocaleString("he-IL");
+let kinds="all", view="", plan=null, planAt=0, off=new Set(), shown=60, timer=null, last=null, busy=false, find="", fresh=false, src="", lim="";
+async function call(act,more){
+  const r=await fetch("/import/v2",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:PASS,act,...more})});
+  const d=await r.json().catch(()=>({})); if(!r.ok) throw Error(typeof d.detail==="string"?d.detail:"שגיאת שרת "+r.status); return d;
+}
+async function go(act,more,btn){
+  if(busy)return; busy=true; el("im_err").textContent=""; if(btn)btn.disabled=true;
+  try{ last=await call(act,more); fresh=false; view=""; await draw(); }catch(e){ el("im_err").textContent=e.message; if(btn)btn.disabled=false; }
+  busy=false;
+}
+function pick(){                       // אותו חישוב כמו בשרת: כל סדרה שלמה או בכלל לא
+  const a=plan.items.filter(i=>!off.has(i[0])), lim=Math.max(0,parseInt(el("im_lim").value)||0); if(!lim) return {a,cut:0,n:a.reduce((s,i)=>s+i[3],0)};
+  let left=lim; const out=a.filter(i=>i[3]<=left&&(left-=i[3],true)); if(!out.length&&a.length) return {a:[a[0]],cut:a.length-1,n:Math.min(lim,a[0][3]),part:1};
+  return {a:out,cut:a.length-out.length,n:lim-left};
+}
+function sum(){
+  const p=pick(), tv=p.a.filter(i=>i[0].startsWith("tv")).length, c={}; p.a.forEach(i=>c[i[4]]=(c[i[4]]||0)+1);
+  el("im_sum").innerHTML=p.n?`<b>יעלו ${N(p.n)} קבצים</b>: ${N(p.a.length-tv)} סרטים, ${N(tv)} סדרות${p.part?" (רק ההתחלה שלה, כי שום דבר לא נכנס שלם)":""}<br>${Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,v])=>E(k)+": "+N(v)).join(" · ")}${p.cut?`<br>${N(p.cut)} יישארו לפעם הבאה`:""}<br><span class="muted">בערך ${N(Math.max(1,Math.round(p.n/50)))} דק׳, אם טלגרם לא יבקש להמתין</span>`:"לא נבחר כלום";
+  el("im_go").disabled=!p.n; return new Set(p.a.map(i=>i[0]));
+}
+function list(){
+  const inn=sum(), q=find.trim().toLowerCase(), v=plan.items.filter(i=>!q||(i[1]+" "+i[4]).toLowerCase().includes(q));
+  el("im_list").innerHTML=v.slice(0,shown).map(i=>`<label class="im-row ${off.has(i[0])?"no":inn.has(i[0])?"in":""}"><input type="checkbox" data-id="${E(i[0])}" ${off.has(i[0])?"":"checked"}>${i[6]?`<img loading="lazy" alt="" src="https://image.tmdb.org/t/p/w92${E(i[6])}">`:"<i></i>"}<div><b>${E(i[1])}</b><small>${E(i[2]||"")}${i[0].startsWith("tv")?` · ${N(i[3])} פרקים${i[5]?" שחסרים באתר":""}`:""} · ${E(i[4])}</small></div></label>`).join("")+(v.length>shown?`<div style="padding:10px"><button class="sec" style="width:100%" id="im_more">עוד ${N(v.length-shown)}</button></div>`:"")||'<div class="muted" style="padding:14px">לא נמצא</div>';
+}
+const undoBtn=s=>s.undo?`<button class="gray" id="im_undo" style="width:100%;margin-top:8px">↩ להוריד מהאתר את הייבוא האחרון (${N(s.undo)})</button>`:"";
+function form(d){
+  const s=d.st||{};
+  return (s.phase==="run"&&s.state==="נגמר"?`<div class="im-sum">✅ הייבוא מ«${E(s.title)}» נגמר: <b>${N(s.saved)}</b> קבצים עלו לאתר${s.gone?`, ${N(s.gone)} כבר לא היו במאגר`:""}</div>`:s.msg&&(s.phase!=="run")&&s.state!=="מוכן"?`<div class="im-sum">${E(s.msg)}</div>`:"")+
+  `<label for="im_src">מאיזה מאגר?</label><input id="im_src" dir="auto" placeholder="@שם, קישור, או ‎-100…" value="${E(src)}" autocomplete="off">`+
+  (d.sources.length?`<div class="im-src">${d.sources.map((t,i)=>`<button class="mini sec" data-src="${i}">${E(t)}</button>`).join("")}</div>`:"")+
+  `<label>מה לחפש?</label><div class="im-seg">${[["all","הכול"],["movie","סרטים"],["tv","סדרות"]].map(([k,t])=>`<button data-k="${k}" class="${k===kinds?"on":""}">${t}</button>`).join("")}</div>
+  <button id="im_scan" style="width:100%">🔍 לבדוק מה יש שם</button><div class="muted" style="margin-top:8px">הבדיקה לא מעלה כלום. אחריה רואים רשימה ובוחרים כמה להביא.</div>`+
+  (d.plan&&(fresh===true||s.state!=="מוכן")?'<button class="sec" id="im_back" style="width:100%;margin-top:8px">לרשימה מהבדיקה הקודמת</button>':"")+undoBtn(s);
+}
+async function draw(){
+  const d=last, s=d.st||{}, left=s.phase==="run"&&s.state!=="נגמר"?Math.max(0,(s.total||0)-(s.saved||0)-(s.gone||0)):0;
+  let v=d.on?(s.phase==="run"?"run":"wait"):left&&!fresh?"stop":d.plan&&s.state==="מוכן"&&!fresh?"plan":fresh==="plan"&&d.plan?"plan":"form";
+  el("im_state").textContent=d.stopping?"עוצר…":d.on?"🟢 עובד":v==="stop"?"⏸ נעצר":v==="plan"?"מוכן לבחירה":"";
+  const key=v+(v==="plan"?d.plan:"")+(v==="form"?JSON.stringify([d.sources,s.phase,s.state,s.msg,s.undo,d.plan]):"");
+  if(v==="plan"&&planAt!==d.plan){ plan=await call("plan"); planAt=d.plan; off=new Set(); shown=60; find=""; lim=""; }
+  const box=el("im_box"); if(key!==view){ view=key; box.className=v==="wait"?"muted":"";
+    if(v==="form") box.innerHTML=form(d);
+    if(v==="wait") box.innerHTML='<div class="im-sum" id="im_msg" role="status"></div><button class="gray" id="im_stop" style="width:100%">⏹ עצירה</button>';
+    if(v==="run"||v==="stop") box.innerHTML=`<b id="im_ttl"></b><div class="im-bar"><i id="im_fill"></i></div><div class="im-n" style="grid-template-columns:repeat(3,1fr)"><div><b id="im_c"></b><span>הועתקו</span></div><div><b id="im_s"></b><span>עלו לאתר</span></div><div><b id="im_t"></b><span>סך הכול</span></div></div><div class="muted" id="im_msg" role="status"></div>`+
+      (v==="run"?'<button class="gray" id="im_stop" style="width:100%;margin-top:10px">⏹ עצירה</button><div class="muted" style="margin-top:8px">אפשר לסגור את הפאנל, זה ממשיך לבד. הקבצים עולים לאתר בקבוצות.</div>':`<button id="im_res" style="width:100%;margin-top:10px">▶ להמשיך, נשארו ${N(left)}</button><button class="gray" id="im_new" style="width:100%;margin-top:8px">ייבוא חדש במקום</button>${undoBtn(s)}`);
+    if(v==="plan"){ const tv=plan.items.filter(i=>i[0].startsWith("tv")), all=plan.items.reduce((a,i)=>a+i[3],0);
+      box.innerHTML=`<b>${E(plan.title)}</b><div class="im-n"><div><b>${N(plan.items.length-tv.length)}</b><span>סרטים</span></div><div><b>${N(tv.length)}</b><span>סדרות</span></div><div><b>${N(plan.have)}</b><span>כבר יש</span></div><div><b>${N(plan.unsure_n)}</b><span>לא בטוח</span></div></div>`+
+      (all?`<label for="im_lim">כמה קבצים להביא? (ריק = הכול, ${N(all)})</label><input id="im_lim" type="number" inputmode="numeric" min="1" placeholder="הכול" value="${E(lim)}"><div class="im-sum" id="im_sum" aria-live="polite"></div>
+      <div class="row"><input id="im_find" placeholder="חיפוש ברשימה" value="${E(find)}"><button class="mini sec" id="im_all" style="white-space:nowrap">סמן / נקה</button></div><div class="im-list" id="im_list"></div><div class="muted">בכחול: מה שייכנס עכשיו. אפשר להוריד סימון ממה שלא רוצים.</div><button class="green" id="im_go" style="width:100%;margin-top:10px">התחלת הייבוא</button>`:'<div class="im-sum">אין שם שום דבר חדש להביא</div>')+
+      (plan.unsure.length?`<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">מה לא זוהה בבטחון ולא יעלה</summary><div class="im-list">${plan.unsure.slice(0,200).map(u=>`<div class="im-row" style="cursor:default"><div><b>${E(u[0])}</b><small>${E(u[1]||"")} · ${N(u[2])} קבצים · ${E(u[3])}</small></div></div>`).join("")}</div></details>`:"")+
+      `<button class="gray" id="im_new" style="width:100%;margin-top:8px">בדיקה אחרת</button>`; if(all)list(); } }
+  if(el("im_msg")) el("im_msg").textContent=s.wait?"⏳ "+s.wait:v==="run"&&!s.total?"מתחבר לטלגרם ובודק מה כבר הועתק…":v==="wait"?s.msg||"עובד…":"";
+  if(el("im_stop")) el("im_stop").disabled=!!d.stopping;
+  if(el("im_fill")){ el("im_ttl").textContent=s.title||""; el("im_fill").style.width=(s.total?100*((s.copied||0)+(s.gone||0))/s.total:0)+"%"; el("im_c").textContent=N(s.copied); el("im_s").textContent=N(s.saved); el("im_t").textContent=N(s.total); }
+}
+async function poll(){
+  if(busy||document.hidden)return;
+  try{ const was=last&&last.on&&last.st.phase; last=await call("status"); await draw(); el("im_err").textContent="";
+    if(was&&was!=="scan"&&!last.on&&typeof loadContent==="function") loadContent(); }
+  catch(e){ el("im_err").textContent="אין תשובה מהשרת: "+e.message; }
+}
+const box=el("im_box");
+box.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b)return; const id=b.id;
+  if(b.dataset.k){ kinds=b.dataset.k; box.querySelectorAll("[data-k]").forEach(x=>x.classList.toggle("on",x===b)); }
+  else if(b.dataset.src) go("scan",{source:"#"+b.dataset.src,kinds},b);
+  else if(id==="im_scan"){ if(!src.trim()){ el("im_err").textContent="חסר מאגר"; el("im_src").focus(); return; } go("scan",{source:src,kinds},b); }
+  else if(id==="im_stop"){ b.textContent="עוצר אחרי שמירת מה שהועתק…"; go("stop",{},b); }
+  else if(id==="im_res") go("resume",{},b);
+  else if(id==="im_go"){ const p=pick(); if(confirm(`להעלות לאתר ${p.n} קבצים?`)) go("go",{limit:parseInt(el("im_lim").value)||0,off:[...off]},b); }
+  else if(id==="im_undo"){ if(confirm("להוריד מהאתר את כל מה שעלה בייבוא האחרון? הקבצים נשארים בערוץ.")) go("undo",{},b); }
+  else if(id==="im_new"){ fresh=true; view=""; draw(); } else if(id==="im_back"){ fresh="plan"; view=""; draw(); }
+  else if(id==="im_more"){ shown+=200; list(); }
+  else if(id==="im_all"){ const q=find.trim().toLowerCase(), v=plan.items.filter(i=>!q||(i[1]+" "+i[4]).toLowerCase().includes(q)), on=v.some(i=>off.has(i[0])); v.forEach(i=>on?off.delete(i[0]):off.add(i[0])); list(); }
+});
+box.addEventListener("input",e=>{ const t=e.target; if(t.id==="im_src")src=t.value; if(t.id==="im_lim"){lim=t.value;list();} if(t.id==="im_find"){find=t.value;shown=60;list();} });
+box.addEventListener("change",e=>{ const i=e.target.dataset.id; if(i){ e.target.checked?off.delete(i):off.add(i); const y=el("im_list").scrollTop; list(); el("im_list").scrollTop=y; } });
+// המסך הקיים קורא לשלושת השמות האלה כשפותחים וסוגרים את הטאב
+window.pollImport=poll; window.stopImportPoll=()=>{ clearInterval(timer); timer=null; }; window.startImportPoll=()=>{ stopImportPoll(); timer=setInterval(poll,3000); };
+})();
+</script>
