@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # ZOVEX · כתובות באנגלית לפי השם האמיתי ב-TMDB, במקום עברית או תעתיק (hmchtrt).
 #   sudo python3 fix_names_en.py          # בודק, מראה רשימה, ושואל לפני שמירה
+#   sudo python3 fix_names_en.py --bg     # אותו דבר ברקע, ושומר לבד בסוף. אפשר לסגור את הטרמינל
+#   sudo python3 fix_names_en.py --status # מה המצב      --stop # עוצר
 #   sudo python3 fix_names_en.py --undo   # מחזיר את מה שהיה לפני השמירה האחרונה
 # משנה רק: custom_slug, en_title, tmdb_id (אם חסר), old_slugs. כתובת אנגלית תקינה לא משתנה.
 # נשמר רק זיהוי ודאי. מה שלא ודאי נכתב לרשימה ולא נוגעים בו. אין צורך בהפעלה מחדש.
-import getpass, html, json, os, re, subprocess, sys, threading, time, unicodedata
+import fcntl, getpass, html, json, os, re, signal, socket, subprocess, sys, threading, time, unicodedata
 import urllib.error, urllib.parse as up, urllib.request as ur
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -15,6 +17,12 @@ API = os.environ.get("ZV_API", "http://127.0.0.1:8000")
 TMDB = os.environ.get("ZV_TMDB", "https://api.themoviedb.org/3")
 OUT = os.environ.get("ZV_REPORT", os.path.expanduser("~/zovex-names.txt"))
 BAK = os.path.join(DIR, "names_backups")
+LOG, LOCK = OUT + ".log", OUT + ".lock"
+CACHE = OUT + ".cache"           # מה שכבר נבדק, כדי שהרצה שנעצרה תמשיך ולא תתחיל מההתחלה
+
+# קודם IPv4: בשרת ש-IPv6 שלו לא עובד, כל פנייה הייתה מחכה עד סוף הזמן הקצוב לפני שניסתה IPv4
+_gai = socket.getaddrinfo
+socket.getaddrinfo = lambda *a, **k: sorted(_gai(*a, **k), key=lambda x: x[0] != socket.AF_INET)
 RESERVED = set("search live admin panel stream watch api content cast fs vh vt vf hls-relay zovex sitemap robots assets vendor uploads feedback "
                "speedtest ping media-auth debug index app legal privacy epg files emby pool import channels restart dashboard og-render ra".split())
 MARK = "<!-- zv-old-slug -->"
@@ -45,14 +53,17 @@ def catalog():
     try: return json.load(open(data_dir() + "/content.json", encoding="utf-8"))
     except (OSError, ValueError) as e: die(f"לא הצלחתי לקרוא את הקטלוג: {e}")
 
+BG, PW = False, ""
+
 def mutate(rows):
-    pw = setting("PANEL_PASSWORD") or getpass.getpass("סיסמת הפאנל: ")
+    pw = PW or setting("PANEL_PASSWORD") or getpass.getpass("סיסמת הפאנל: ")
     r = ur.Request(API + "/content/mutate", json.dumps({"password": pw, "upsert": rows}).encode(), {"Content-Type": "application/json"})
     try: return json.load(ur.build_opener(ur.ProxyHandler({})).open(r, timeout=180))
     except urllib.error.HTTPError as e: die(f"השרת סירב ({e.code}): {e.read().decode('utf-8', 'replace')[:200]}")
     except OSError as e: die(f"השרת לא ענה: {e}. לבדוק מה המצב לפני שמריצים שוב")
 
 def ask(q):
+    if BG: return True
     try: return input(q + " [y = כן / Enter = לא] ").strip().lower() == "y"
     except EOFError: return False
 
@@ -94,7 +105,7 @@ class Stop(Exception): pass
 def tmdb(path, **q):
     u = f"{TMDB}{path}?" + up.urlencode({"api_key": KEY, **q})
     for i in range(4):
-        try: return json.load(ur.urlopen(ur.Request(u, headers={"Accept": "application/json"}), timeout=15))
+        try: return json.load(ur.urlopen(ur.Request(u, headers={"Accept": "application/json"}), timeout=10))
         except urllib.error.HTTPError as e:
             if e.code == 404: return {}
             if e.code in (401, 403): raise Stop("TMDB דחה את המפתח")
@@ -205,15 +216,39 @@ def main():
         try: tmdb("/configuration"); break
         except Stop as e: err = e
     else: die(str(err))
-    done, lock, t0 = [0], threading.Lock(), time.time()
+    try:
+        old = json.load(open(CACHE, encoding="utf-8"))
+        cache = {k: v for k, v in old.items() if time.time() - v[2] < 86400}
+    except (OSError, ValueError, TypeError, IndexError, AttributeError): cache = {}
+    ck = lambda u: json.dumps([u["kind"], u["name"], u["year"], u["tid"]], ensure_ascii=False)
+    have = sum(ck(u) in cache for u in todo); left = len(todo) - have
+    if have: print(f"ממשיך: {have} כבר נבדקו")
+    done, lock, t0, last = [0], threading.Lock(), time.time(), [time.time()]
+    def keep():
+        t = CACHE + ".tmp"
+        with open(t, "w", encoding="utf-8") as h: json.dump(cache, h, ensure_ascii=False)
+        os.replace(t, CACHE)
     def work(u):
-        try: r = find(u)
-        except Stop as e: r = (None, str(e))
-        with lock:
-            done[0] += 1
-            if done[0] % 100 == 0: print(f"  נבדקו {done[0]} מתוך {len(todo)} ({time.time() - t0:.0f} שניות)", flush=True)
-        return r
-    with ThreadPoolExecutor(8) as ex: res = list(ex.map(work, todo))
+        k = ck(u)
+        if k in cache: return cache[k][0], cache[k][1]
+        try: d, why = find(u)
+        except Stop as e: return None, str(e)
+        finally:
+            with lock:
+                done[0] += 1; now = time.time()
+                if now - last[0] >= 5:
+                    last[0] = now; n = done[0]
+                    print(f"  {n} מתוך {left} · נשארו בערך {max(1, round((now - t0) / n * (left - n) / 60))} דק׳", flush=True); keep()
+        if d: d = {x: d[x] for x in ("id", "year", "en")}
+        with lock: cache[k] = [d, why, time.time()]
+        return d, why
+    ex = ThreadPoolExecutor(12)
+    try: res = list(ex.map(work, todo))
+    except KeyboardInterrupt:
+        ex.shutdown(wait=False, cancel_futures=True)
+        with lock: keep()
+        print("\nנעצר. לא נגעתי בכלום. בהרצה הבאה אמשיך מכאן", flush=True); os._exit(130)
+    with lock: keep()
     if sum(r[1].startswith("TMDB") for r in res) > len(res) / 5: die("TMDB לא עונה כמו שצריך. לא נגעתי בכלום, לנסות שוב מאוחר יותר")
 
     plan, ok, unsure, img, links = [], [], [], 0, []
@@ -258,11 +293,17 @@ def main():
     print(f"\nהרשימה המלאה: less {OUT}")
     if not plan: print("אין מה לשמור"); return
     if not ask("\nלשמור את השינויים?"): print("לא נגעתי בכלום"); return
+    if BG: signal.signal(signal.SIGINT, signal.SIG_IGN)     # משהתחילה השמירה, --stop לא קוטע אותה באמצע
     os.makedirs(BAK, mode=0o700, exist_ok=True)
+    cur = {str(e.get("id")): e for e in catalog()}          # מה שנערך בפאנל בזמן הבדיקה נשאר כמו שערכו אותו
+    skip = [p for p in plan if str(p["id"]) not in cur or any(cur[str(p["id"])].get(k) != v for k, v in p["old"].items())]
+    if skip:
+        off = {id(p) for p in skip}; plan = [p for p in plan if id(p) not in off]; kept = {p["new"].get("custom_slug") for p in plan}
+        links = [(o, n) for o, n in links if n in kept]; print(f"{len(skip)} פריטים השתנו בינתיים, לא נגעתי בהם")
+        if not plan: print("אין מה לשמור"); return
     f = f"{BAK}/{time.strftime('%Y%m%d-%H%M%S')}.json"
     with open(f, "w", encoding="utf-8") as h: json.dump({"rows": plan, "alias": links}, h, ensure_ascii=False)
-    have = {str(e.get("id")) for e in catalog()}            # פריט שנמחק בזמן הבדיקה לא ייווצר מחדש
-    n = mutate([{"id": p["id"], **p["new"]} for p in plan if str(p["id"]) in have]).get("updated")
+    n = mutate([{"id": p["id"], **p["new"]} for p in plan]).get("updated")
     now = {str(e.get("id")): e for e in catalog()}
     miss = sum(1 for p in plan if str(p["id"]) in now and any(now[str(p["id"])].get(k) != v for k, v in p["new"].items()))
     if miss: die(f"{miss} פריטים לא נשמרו כמו שצריך. להחזיר: אותה פקודה עם --undo")
@@ -271,4 +312,53 @@ def main():
     except OSError as e: print(f"⚠️ דפי ההפניה מהכתובות הישנות לא נכתבו: {e}")
     print(f"✅ נשמר ({n} פריטים). לרענן את האתר.\nלהחזרה: sudo python3 {sys.argv[0]} --undo")
 
-if __name__ == "__main__": main()
+# ── רקע ──
+def running():
+    """מספר התהליך שרץ עכשיו, או 0. הנעילה משתחררת לבד כשהוא נגמר."""
+    try:
+        with open(LOCK) as h:
+            try: fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB); return 0
+            except OSError: return int(h.read().strip() or 0)
+    except (OSError, ValueError): return 0
+
+def status():
+    print("🟢 רץ עכשיו ברקע" if running() else "⚪ לא רץ כרגע")
+    try: print("".join(open(LOG, encoding="utf-8").readlines()[-12:]).rstrip())
+    except OSError: print("עוד לא הורץ")
+
+def stop():
+    pid = running()
+    if not pid: print("לא רץ כלום"); return
+    os.kill(pid, signal.SIGINT); print("⏹ נעצר. בהרצה הבאה ימשיך מאותו מקום")
+
+def background():
+    global BG, PW
+    if running(): print("🟢 כבר רץ ברקע"); return status()
+    PW = setting("PANEL_PASSWORD") or getpass.getpass("סיסמת הפאנל (כדי לשמור בסוף לבד): ")
+    sys.stdout.flush()
+    me = os.path.abspath(sys.argv[0])
+    if os.fork():
+        time.sleep(1)
+        print(f"🟢 רץ ברקע, ושומר לבד בסוף. אפשר לסגור את הטרמינל או להריץ פקודות אחרות.\n"
+              f"מה המצב:  sudo python3 {me} --status\nלעצור:    sudo python3 {me} --stop\nלהחזיר:   sudo python3 {me} --undo"); return
+    os.setsid(); signal.signal(signal.SIGHUP, signal.SIG_IGN); signal.signal(signal.SIGINT, signal.default_int_handler)
+    if os.fork(): os._exit(0)
+    lock = open(LOCK, "a+")
+    try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: os._exit(0)
+    lock.truncate(0); lock.write(str(os.getpid())); lock.flush()
+    os.chdir("/"); os.nice(10); BG = True
+    i, o = os.open(os.devnull, os.O_RDONLY), os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.dup2(i, 0); os.dup2(o, 1); os.dup2(o, 2); sys.stdout.reconfigure(line_buffering=True)
+    for n in range(10):
+        try: main(); break
+        except KeyboardInterrupt: print("נעצר. לא נגעתי בכלום"); break
+        except SystemExit as e:
+            print(e.code)
+            if "TMDB לא עונה" not in str(e.code) or n == 9: break
+            print("מנסה שוב לבד בעוד 2 דקות"); time.sleep(float(os.environ.get("ZV_RETRY", "120")))
+        except Exception as e: print(f"❌ {type(e).__name__}: {e}"); break
+    print("נגמר ב-" + time.strftime("%H:%M")); sys.stdout.flush(); os._exit(0)
+
+if __name__ == "__main__":
+    {"--bg": background, "--status": status, "--stop": stop}.get((sys.argv[1:] or [""])[0], main)()

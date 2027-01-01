@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZOVEX · פאנל: שם באנגלית מ-TMDB גם לסדרות, במקום תעתיק של העברית. בלי הפעלה מחדש.
-# אחר כך בודק את הסדרות והסרטים שכבר באתר עם כתובת לא טובה, מראה רשימה, ושואל לפני שמירה.
+# אחר כך מתקן ברקע את הכתובות של מה שכבר באתר, ושומר לבד בסוף (רק זיהוי ודאי, עם גיבוי ו---undo).
 #   sudo ZOVEX_REF=<SHA> bash deploy_series_en.sh [--rollback]
 set -u
 DIR=${ZV_DIR:-/opt/zovex-bot}; PANEL=$DIR/admin.html
@@ -18,6 +18,6 @@ if [ "${1:-}" = "--rollback" ]; then
 fi
 echo "① הפאנל"; python3 "$T/fix_panel_en_slug.py" "$PANEL" || die "הפאנל לא השתנה"
 python3 "$T/fix_panel_en_slug.py" "$PANEL" --check >/dev/null || die "הבדיקה אחרי ההתקנה נכשלה"
-echo; echo "② מה שכבר באתר: בודק מול TMDB, עוד לא משנה כלום"
+echo; echo "② מה שכבר באתר: ברקע, ונשמר לבד בסוף"
 install -m 644 "$T/fix_names_en.py" ~/zv-names.py
-if [ -r /dev/tty ] && : 2>/dev/null </dev/tty; then python3 ~/zv-names.py < /dev/tty; else python3 ~/zv-names.py < /dev/null; fi
+if [ -r /dev/tty ] && : 2>/dev/null </dev/tty; then python3 ~/zv-names.py --bg < /dev/tty; else python3 ~/zv-names.py --bg < /dev/null; fi
