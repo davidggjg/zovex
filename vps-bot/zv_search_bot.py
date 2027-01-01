@@ -9,7 +9,8 @@ zv_search_bot — בוט חיפוש אישי. הבעלים, ומי שהוא אי
      ‎/full — הסריקה הישנה, קבוצה-קבוצה. בלי הרשימה (SB_INDEX=0) זו הדרך היחידה.
   2. התאמה מדויקת לשם; כפילויות יורדות; לכל פרק נבחרת הגרסה הטובה.
   3. השליחה לפי הסדר: עונה 1 פרק 1, 2, 3 … עונה 2 …
-     חשבון מעביר את הקובץ לבוט, והבוט שולח אותו לבעלים. שום דבר לא יורד לשרת.
+     חשבון מעביר את הקובץ לבוט, והבוט שולח אותו למי שביקש. שום דבר לא יורד לשרת.
+     ההעברה נמחקת מיד מהצ'אט של החשבון המעביר, כדי שבעל החשבון לא יראה חיפושים של אחרים.
 
 גבולות: המתנה שטלגרם מבקש (FloodWait) מכובדת; קבוצה שחסמה העברות — מדלגים
 ומחפשים את אותו פרק במקום אחר. ההתקדמות נשמרת: אחרי restart ממשיכים מאותו פרק.
@@ -636,7 +637,10 @@ class Session:
         if not ns:
             return None, 0
         n = min(ns, key=lambda x: (self.cool.get(x, 0) > now, self.cool.get(x, 0) if self.cool.get(x, 0) > now else 0,
-                                   int(by[x].get("uid") or 0) == self.uid, self.last_fwd.get(x, 0)))
+                                   int(by[x].get("uid") or 0) == self.uid,
+                                   self.last_fwd.get(x, 0) + FWD_GAP > now,      # פנוי עכשיו — לא מאטים
+                                   self.allowed(int(by[x].get("uid") or 0)),     # ומביניהם: לא חשבון של משתמש אחר
+                                   self.last_fwd.get(x, 0)))
         return by[n], max(0, self.cool.get(n, 0) - now)
 
     async def _relay(self, b, chat, cands):
@@ -661,7 +665,9 @@ class Session:
             r = await cl.invoke(F.messages.ForwardMessages(
                 from_peer=await cl.resolve_peer(chat), to_peer=await cl.resolve_peer(self.uname),
                 id=[c["msg"] for c in cands], random_id=rids, drop_author=True, silent=True))
-            ok = {u.random_id for u in (getattr(r, "updates", None) or []) if isinstance(u, T.UpdateMessageID)}
+            ok = {u.random_id: u.id for u in (getattr(r, "updates", None) or []) if isinstance(u, T.UpdateMessageID)}
+            if ok and not direct:
+                self.core.hide(b, list(ok.values()))
             sent = [c for c, x in zip(cands, rids) if x in ok]
             if direct:
                 return {c["uid"]: True for c in sent}
@@ -955,6 +961,7 @@ class SearchBot:
         self.scan_lock, self.load_lock = asyncio.Lock(), asyncio.Lock()
         self.relay_lock = defaultdict(asyncio.Lock)
         self.sessions = {}
+        self.hiding = set()
         self.adding = False                             # המנהל לחץ "הוסף משתמש"
         self.users, self.open = {}, True
         self.load_users()
@@ -1056,6 +1063,23 @@ class SearchBot:
                 self.log.info("search_bot: הודעה ל-%s לא נשלחה: %s", uid, ex)
                 return False
         return False
+
+    def hide(self, b, ids):
+        """ההעברה עוברת בצ'אט של החשבון עם הבוט. אם זה חשבון של מישהו אחר, הוא היה רואה אצלו
+        קבצים שלא הוא ביקש. לכן מוחקים מיד מהצד שלו בלבד; העותק של הבוט נשאר, וממנו הוא שולח."""
+        async def go():
+            for _ in range(4):
+                try:
+                    await b["client"].invoke(self.ns["functions"].messages.DeleteMessages(id=ids, revoke=False))
+                    return
+                except self.FloodWait as ex:
+                    await asyncio.sleep(int(getattr(ex, "value", 5) or 5) + 1)
+                except Exception as ex:
+                    self.log.warning("search_bot: ניקוי הצ'אט של %s: %s: %s", b["name"], type(ex).__name__, ex)
+                    await asyncio.sleep(2)
+        t = asyncio.create_task(go())                   # משימה נפרדת: גם /stop באמצע לא משאיר קבצים
+        self.hiding.add(t)
+        t.add_done_callback(self.hiding.discard)
 
     async def stranger(self, u):
         """מי שלא אושר: בקשה אחת למנהל, ומכאן שקט."""
