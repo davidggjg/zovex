@@ -17,7 +17,7 @@ STRONG = {"אימה": {27}, "דוקו|תיעוד": {99}, "מערבון": {37}, "
 WEAK = {"קומדי": {35}, "דרמה": {18}, "אקשן|פעולה": {28, 10759}, "הרפתק": {12, 10759}, "מתח|מותח": {53, 9648}, "פשע": {80},
         "רומנט": {10749}, "מדע בדיוני": {878, 10765}, "פנטזי": {14, 10765}, "מוזיק": {10402}, "היסטור": {36}}
 WORDS = {"סטנד.?אפ": "stand-?up comedy", "ספורט": r"\bsports?\b", "חג המולד|כריסמס": "christmas"}
-GROWN = {"R", "NC-17", "PG-13", "TV-MA", "TV-14"}
+GROWN, TEEN = {"R", "NC-17", "TV-MA"}, {"PG-13", "TV-14"}   # נוער: רק אם TMDB אומר שזה סרט משפחה
 
 
 def features(d, kind):
@@ -40,8 +40,8 @@ def features(d, kind):
 
 
 def from_land(f, cc, lang):
-    """הארץ שלו: השפה המקורית, או ארץ המקור הראשונה. ארץ שרק השתתפה בהפקה אינה מספיקה."""
-    return bool(lang and f["lang"] == lang) or f["origin"][:1] == [cc]
+    """הארץ שלו: השפה המקורית, או ארץ המקור הראשונה. או ארץ ההפקה היחידה. שותפה בהפקה אינה מספיקה."""
+    return bool(lang and f["lang"] == lang) or f["origin"][:1] == [cc] or f["made"] == [cc]
 
 
 def is_anime(f):
@@ -50,7 +50,7 @@ def is_anime(f):
 
 def for_kids(f):
     g = set(f["genres"])
-    if f["cert"] in GROWN or 27 in g:
+    if f["cert"] in GROWN or 27 in g or (f["cert"] in TEEN and not g & {10751, 10762}):
         return False
     if f["kind"] == "tv":
         return 10762 in g or 10751 in g or (16 in g and f["cert"] in ("TV-Y", "TV-Y7", "TV-G"))
