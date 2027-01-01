@@ -62,7 +62,8 @@ TR = dict(zip("אבגדהוזחטיכךלמםנןסעפףצץקרשת", ["", "b"
 TR2 = {**TR, "א": "a", "ע": "a", "ף": "f"}                       # התעתיק של טאב "קישורים" בפאנל
 DUB = re.compile(r"(?<![א-ת])(?:ב?דיבוב(?:\s+(?:ל|ב)?עברי(?:ת)?)?|מדובב(?:ת|ים)?(?:\s+(?:ל|ב)?עברית)?)(?![א-ת])")
 SUB = re.compile(r"(?<![א-ת])(?:(?:לא|כולל)\s+)?(?:מתורגמ?ת?|מתורגם|תרגום\s+מובנה)(?:\s+(?:ל|ב)?עברית)?(?![א-ת])")
-strip = lambda s: unicodedata.normalize("NFC", "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c)))
+LET = str.maketrans({"ı": "i", "İ": "I", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "Ae", "œ": "oe", "ł": "l", "Ł": "L", "đ": "d", "ß": "ss", "ð": "d", "þ": "th"})
+strip = lambda s: unicodedata.normalize("NFC", "".join(c for c in unicodedata.normalize("NFKD", str(s or "").translate(LET)) if not unicodedata.combining(c)))
 norm = lambda s: re.sub(r"^(?:the|a|an) ", "", re.sub(r"[\W_]+", " ", re.sub(r"[\"'׳״`’]", "", strip(s).lower().replace("×", "x"))).strip())
 dash = lambda s: re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
