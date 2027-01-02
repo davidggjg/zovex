@@ -18,6 +18,8 @@ A, Z = '<div id="pane-import" class="hidden">', '<div class="card"><div class="t
 OLD0, OLD1 = '<template id="imp-old">', '</template><!--/imp-old-->'
 HTML = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "zv_import_panel.html"), encoding="utf-8").read()
 TOP, JS = HTML.split("<!--JS-->\n")
+# מסתירים רק את הכרטיסים של הייבוא הישן. כרטיסים של תיקונים אחרים באותו טאב (העברה אוטומטית, ארכיון) נשארים על המסך
+T0, OLD = "<!--imp-new-->", '<div class="card"><h2>ייבוא ממאגר טלגרם</h2>'
 
 JS0 = "<script>/* [import2]"
 assert JS.startswith(JS0) and JS.count("</script>") == 1 and JS.endswith("</script>\n")
@@ -26,16 +28,16 @@ def strip(h):
     """מסיר כל גרסה של המסך החדש, לפי הסימנים ולא לפי התוכן."""
     if OLD0 not in h: return h
     assert all(h.count(x) == 1 for x in (A, OLD0, OLD1, JS0)), "הפאנל שונה ידנית — לא נוגעים"
-    a, o, b = h.index(A) + len(A), h.index(OLD0), h.index(OLD1); assert a <= o < b < h.index(JS0), "הפאנל שונה ידנית — לא נוגעים"
+    a, o, b = h.index(T0) if T0 in h else h.index(A) + len(A), h.index(OLD0), h.index(OLD1); assert a <= o < b < h.index(JS0), "הפאנל שונה ידנית — לא נוגעים"
     h = h[:a] + h[o + len(OLD0):b] + h[b + len(OLD1):]; j = h.index(JS0)
     return h[:j] + h[h.index("</script>\n", j) + len("</script>\n"):]
 
 def panel(h, back):
     base = strip(h)
     if back: return base if base != h else None
-    assert base.count(A) == 1 and base.count(Z) == 1 and base.count("</body>") == 1 and "function pollImport(" in base and "function showTab(" in base, "הפאנל לא בגרסה הצפויה"
-    a = base.index(A) + len(A); z = base.index(Z); assert a < z, "הפאנל לא בגרסה הצפויה"
-    out = (base[:a] + TOP + OLD0 + base[a:z] + OLD1 + base[z:]).replace("</body>", JS + "</body>", 1)
+    assert base.count(A) == 1 and base.count(OLD) == 1 and base.count(Z) == 1 and base.count("</body>") == 1 and "function pollImport(" in base and "function showTab(" in base, "הפאנל לא בגרסה הצפויה"
+    a = base.index(OLD); z = base.index(Z); assert base.index(A) < a < z and "pane-" not in base[a:z], "הפאנל לא בגרסה הצפויה"
+    out = (base[:a] + T0 + TOP + OLD0 + base[a:z] + OLD1 + base[z:]).replace("</body>", JS + "</body>", 1)
     return out if out != h else None
 
 def main_py(s, back):
