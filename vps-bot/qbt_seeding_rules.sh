@@ -29,13 +29,13 @@
 #     bash qbt_seeding_rules.sh --days 10
 #     bash qbt_seeding_rules.sh --days 10 --up 20      # תקרה 20MB/s
 #     bash qbt_seeding_rules.sh --days 10 --up 0       # בלי תקרה (זהיר!)
-#     bash qbt_seeding_rules.sh --days 10 --keep       # משהה במקום למחוק
+#     bash qbt_seeding_rules.sh --days 10 --delete     # מוחק גם את הקובץ כשהושג הגבול (ברירת המחדל: עוצר, והקובץ נשאר)
 set -uo pipefail
 
 CONF=/home/qbt/.config/qBittorrent/qBittorrent.conf
 UNIT=/etc/systemd/system/qbittorrent-nox.service
 DAYS=10
-ACTION=3          # 0 משהה · 1 מסיר · 2 סופר-סידינג · 3 מסיר ומוחק קבצים
+ACTION=0          # קבצים לא נמחקים לבד, אלא אם ביקשו --delete.  0 משהה · 1 מסיר · 2 סופר-סידינג · 3 מסיר ומוחק קבצים
 MARGIN_H=6
 UP_MB=12          # תקרת העלאה במגה-בייט לשנייה. 0 = בלי תקרה
 
@@ -44,6 +44,7 @@ while [[ $# -gt 0 ]]; do
     --days) DAYS="$2"; shift 2 ;;
     --up)   UP_MB="$2"; shift 2 ;;
     --keep) ACTION=0; shift ;;
+    --delete) ACTION=3; shift ;;
     *) echo "לא מוכר: $1"; exit 1 ;;
   esac
 done
